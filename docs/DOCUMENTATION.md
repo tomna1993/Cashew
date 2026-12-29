@@ -276,7 +276,34 @@ Update only **Server URL** under *Sync & Backup → Server Settings* — zero ap
 
 ---
 
-## 8. CSV Migration, Subcategories & UI Setup Reference
+## 8. Mobile PWA Installation & Offline Behavior
+
+### Installing on iOS (Safari)
+1. Open the deployed Cashew URL in **Safari** (not an in-app browser).
+2. Tap **Share** (`□↑`) → **Add to Home Screen**.
+3. Keep **Open as Web App** enabled (when shown) and tap **Add**.
+4. Launch **Cashew** from the Home Screen for full-screen standalone mode.
+
+### Installing on Android (Chrome)
+1. Open the deployed Cashew URL in **Chrome**.
+2. Tap the **Menu** button (`⋮`) → **Install app** (or **Add to Home screen**).
+3. Confirm with **Install** and launch **Cashew** from the Home Screen or app drawer.
+
+> **Storage isolation note:** On iOS Safari especially, a Home Screen PWA maintains separate IndexedDB/`localStorage` storage from regular Safari tabs. Pair the installed Home Screen app (via QR link or **Sync & Backup → Connect Sync Server**) if it was first opened in a normal tab.
+
+### Local-First Offline Storage & Sync Timing
+- **Offline writes:** Every transaction, edit, account, category, budget, and delete is written immediately to Drift SQLite inside the browser's **IndexedDB** (`db`). Data persists locally across tab closes and reloads even without internet.
+- **Silent offline handling:** `syncEveryChange` defaults to `true` on web (`defaultPreferences.dart`). After a **5-second debounce** (`syncClient.dart`), `watchAllForAutoSync()` calls `createSyncBackup()`. When offline, custom sync upload errors are caught silently so edits stay saved locally without blocking popups.
+- **When changes sync after reconnecting:** Currently, there is **no** `window.online` event listener in the web client. Pending local changes sync on:
+  1. the **next edit** (after the 5-second debounce),
+  2. **reopening / reloading** the app (`runAllCloudFunctions()`),
+  3. **pull-to-refresh** (`PullDownToRefreshSync`), or
+  4. tapping **`Sync Now`** (**Sync & Backup**) or the **sidebar sync button**.
+- **iOS Safari cold offline launch caveat:** While an already-open PWA continues saving locally offline, Flutter `3.19`'s default `flutter_service_worker.js` `onlineFirst` handler can throw `FetchEvent.respondWith received an error: TypeError: Load failed` or render a black screen on a cold start with no network. Test cold offline launches explicitly on target iOS devices.
+
+---
+
+## 9. CSV Migration, Subcategories & UI Setup Reference
 
 ### CSV Import Format (Cashew 6-Column Template)
 - **Header:** `Date,Amount,Category,Title,Note,Account`
@@ -307,7 +334,7 @@ Update only **Server URL** under *Sync & Backup → Server Settings* — zero ap
 
 ---
 
-## 9. Verification Status & Production Rollout Checklist
+## 10. Verification Status & Production Rollout Checklist
 
 ### Verified on `dev` (`19f2725`)
 - Cloudflare `dev` Flutter `3.19.6` web compilation with `qr_flutter: ^4.1.0` (`qr: 3.0.1`) and Google sync removed: **passed with 0 Dart errors** (`57.3s`).

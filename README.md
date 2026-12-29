@@ -75,9 +75,8 @@ One Worker serves both the web app and the sync API with no local CLI steps requ
    - Check *"I saved my Server URL and Sync Token"* and click **`Activate Sync`**.
    - Scan the displayed **QR code** with your phone's camera (or copy the `#sync=...` link) and tap **`Connect & Sync`**.
 
-5. **Install as a PWA on your phone:**
-   - **iOS (Safari):** Share → **Add to Home Screen**
-   - **Android (Chrome):** Menu (`⋮`) → **Add to Home screen / Install app**
+5. **Install as a PWA (iOS, Android & Desktop):**
+   See [Installing on Android & iOS (PWA)](#installing-on-android--ios-pwa) below.
 
 ---
 
@@ -113,6 +112,43 @@ flutter build web --release --base-href "/" --web-renderer canvaskit --dart-defi
 ```
 
 The production bundle is written to `budget/build/web/`.
+
+---
+
+## Installing on Android & iOS (PWA)
+
+This fork runs entirely in the browser as a **Progressive Web App (PWA)** — no App Store, Google Play, or sideloading required.
+
+### iOS (iPhone / iPad)
+> Use **Safari** (not in-app browsers) for Home Screen PWA installation.
+1. Open your deployed Cashew URL in **Safari** (or scan the pairing QR code from an already-connected device).
+2. Tap the **Share** button (`□↑`) in the browser toolbar.
+3. Scroll down and tap **Add to Home Screen**.
+4. Keep **Open as Web App** enabled (when shown) and tap **Add**.
+5. Launch **Cashew** from your Home Screen — it opens full-screen without browser bars.
+
+### Android
+1. Open your deployed Cashew URL in **Chrome** (or scan the pairing QR code from an already-connected device).
+2. Tap the **Menu** button (`⋮`) in the top-right corner.
+3. Tap **Install app** (or **Add to Home screen**).
+4. Confirm with **Install** and launch **Cashew** from your Home Screen or app drawer.
+
+> **Important:** After adding the app to your Home Screen, browser storage can be isolated from the regular browser tab (especially on iOS Safari). If you paired the device before installing to the Home Screen, open the pairing QR link again once from the installed app if needed (or scan the QR code and open it directly).
+
+---
+
+## Offline Mode & Automatic Sync
+
+Cashew is **local-first**: every transaction, edit, category, account, and deletion is saved immediately to your browser's local **IndexedDB** SQLite database (`db`), even when you have **no internet connection**.
+
+- **Working offline:** Entries saved while offline remain safely stored locally across app closes and reloads. Automatic background upload attempts fail silently while offline (with a 5-second debounce after edits; `syncEveryChange` is enabled by default on web) so your workflow is never interrupted.
+- **Syncing when back online:** Local changes are uploaded and merged with your self-hosted sync server on:
+  - the **next edit** (after a 5-second debounce),
+  - **reopening or reloading** the app,
+  - **pulling down to refresh** inside the app, or
+  - tapping **`Sync Now`** under **Sync & Backup** (or the sidebar sync button).
+  *(The app does not currently attach a browser `window.online` listener for instant mid-session reconnect uploads.)*
+- **Important iOS Safari caveat:** An **already-open** tab or PWA continues saving locally offline. However, on a **cold launch with no internet connection**, Flutter `3.19`'s default `flutter_service_worker.js` `onlineFirst` handler can throw `TypeError: Load failed` or display a black screen in iOS Safari. Test cold offline launches on your device before relying on them without connectivity.
 
 ---
 
