@@ -35,11 +35,15 @@ Future<bool> initializeSettings() async {
   Map<String, dynamic> userSettings = await getUserSettings();
   if (userSettings["databaseJustImported"] == true) {
     isDatabaseImportedOnThisSession = true;
+    final String existingRemoteSyncUrl =
+        (userSettings["remoteSyncUrl"] ?? "").toString();
+    final String existingRemoteSyncToken =
+        (userSettings["remoteSyncToken"] ?? "").toString();
+    final bool hadCustomSync = existingRemoteSyncUrl.trim().isNotEmpty &&
+        existingRemoteSyncToken.trim().isNotEmpty;
     try {
       print("Settings were loaded from backup, trying to restore");
       String storedSettings = (await database.getSettings()).settingsJSON;
-      await sharedPreferences.setString('userSettings', storedSettings);
-      print(storedSettings);
       userSettings = json.decode(storedSettings);
       //we need to load any defaults to migrate if on an older version backup restores
       //Set to defaults if a new setting is added, but no entry saved
@@ -51,9 +55,17 @@ Future<bool> initializeSettings() async {
           userSettings[key] = userPreferencesDefault[key];
         }
       });
+      // Always preserve this device's sync server credentials (backups strip them).
+      userSettings["remoteSyncUrl"] = existingRemoteSyncUrl;
+      userSettings["remoteSyncToken"] = existingRemoteSyncToken;
+      if (hadCustomSync) {
+        userSettings["hasSignedIn"] = true;
+      }
       // Always reset the language/locale when restoring a backup
       userSettings["locale"] = "System";
       userSettings["databaseJustImported"] = false;
+      await sharedPreferences.setString(
+          'userSettings', json.encode(userSettings));
       print("Settings were restored");
     } catch (e) {
       print("Error restoring imported settings " + e.toString());
@@ -320,18 +332,22 @@ Future<void> resetLanguageToSystem(BuildContext context) async {
   );
 }
 
-// Backup user settings by creating an entry in the db
+// Backup user settings by creating an entry in the db (excluding sync credentials)
 Future backupSettings() async {
   String userSettings = sharedPreferences.getString('userSettings') ?? "";
   if (userSettings == "") throw ("No settings stored");
+  final Map<String, dynamic> sanitized =
+      Map<String, dynamic>.from(json.decode(userSettings));
+  sanitized.remove("remoteSyncUrl");
+  sanitized.remove("remoteSyncToken");
   await database.createOrUpdateSettings(
     AppSetting(
       settingsPk: 0,
-      settingsJSON: userSettings,
+      settingsJSON: json.encode(sanitized),
       dateUpdated: DateTime.now(),
     ),
   );
-  print("Created settings entry in DB");
+  print("Created settings entry in DB (sync credentials excluded)");
 }
 
 class TranslationsHelp extends StatelessWidget {
