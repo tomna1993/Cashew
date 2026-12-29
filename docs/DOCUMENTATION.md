@@ -2,27 +2,36 @@
 
 **Repository:** `tomna1993/Cashew` (fork of `jameskokoska/Cashew`, GPL-3.0)  
 **Documentation language:** English (strictly Cashew-related technical details only)  
-**Branch strategy:** `main` (stable production) · `doc` (documentation) · `dev` (portable custom sync & UI simplification)
+**Branch strategy:** `main` (stable production) · `doc` (documentation) · `dev` (unified Worker + D1 sync, QR pairing, Google removal & future UI simplification)
 
 ---
 
 ## 1. Goals & Architecture Decisions
 
-This fork adapts Cashew for lightweight, zero-cost, cross-platform personal use (**Android, iOS, and Desktop**) as a **Web App (PWA)** with minimal maintenance and **no vendor lock-in**.
+This fork adapts Cashew for lightweight, zero-cost, cross-platform personal use (**Android, iOS, and Desktop**) as a **Web App (PWA)** with minimal maintenance, **no Google dependency**, **zero CLI setup for new deployments**, and **no vendor lock-in**.
 
 ### Key Architectural Decisions
 
 | Area | Decision | Rationale |
 |---|---|---|
 | **iOS & cross-platform distribution** | **Web App (PWA)** (`Add to Home Screen`) | Free Apple ID Xcode sideloading expires every **7 days**; Apple Developer Program costs **$99/year**. A Safari Home Screen PWA costs **$0** and never expires. |
-| **Web hosting** | **Cloudflare Workers (Static Assets)** | **$0**, no credit card required, unlimited static bandwidth, **500 builds/month**, supports private repos, and provides isolated preview URLs per branch (avoiding IndexedDB collisions). |
-| **Why not GitHub Pages?** | Replaced by Cloudflare | Free GitHub Pages requires a public repo and offers no native separate-domain branch previews. Cashew uses a fixed IndexedDB database name (`db`), so `main` and `dev` on the same `github.io` origin would collide. |
+| **Web hosting + sync backend** | **Unified Cloudflare Worker** (Static Assets + Sync API + D1) | **$0**, no credit card required, unlimited static bandwidth, **500 builds/month**, supports private repos, provides isolated preview URLs per branch (avoiding IndexedDB collisions), and removes the need for a separate API deployment. |
+| **Authentication & Google removal** | **Google Sign-In / Drive removed**; replaced by self-hosted `Bearer` token + **QR pairing** + manual backup export/import | Google web OAuth tokens expire after ~1 hour and require Google Cloud Console setup (`origin_mismatch`, `People API`). A long-lived token + QR pairing works permanently with zero accounts or emails. |
+| **First-run provisioning** | **Browser First-Run Setup Modal** (`/sync/status` + one-time `/sync/setup`) | Eliminates running `schema.sql` or `wrangler secret put` locally for fresh deployments. Stores only the **SHA-256 hash** of the generated token and locks permanently after activation. |
+| **Why not GitHub Pages?** | Replaced by Cloudflare | Free GitHub Pages requires a public repo and offers no native separate-domain branch previews. Cashew uses a fixed IndexedDB database name (`db`), so `main` and `dev` on the same origin would collide. |
 | **Why not raw GCP / Firebase Hosting / Vercel?** | Cloudflare selected | Raw GCP requires a billing account; Firebase Hosting Spark has a hard **360 MB/day** egress stop; Vercel Hobby has a 100 GB/month cap and strict non-commercial terms. |
 | **Why Cloudflare D1 instead of R2?** | **Cloudflare D1** | D1 free tier (5 GB storage, 5M row reads/day, 100k row writes/day) requires **no credit card**. Activating R2 requires a payment method. |
-| **Why a 4-route REST blob API instead of WebDAV?** | `GET/PUT/DELETE /sync` + `Bearer` token | Most hosted WebDAV providers lack browser **CORS** headers needed by PWAs. A tiny 4-route REST contract works identically on Cloudflare D1 and on any Node/Docker/VPS host. |
-| **Why not deploy `vfyuj/cashew-selfhosted` directly?** | Kept this fork; adopted 3 learnings | `cashew-selfhosted` is strictly online-only (no offline edits) and requires an always-on Docker server. We kept Cashew's local IndexedDB storage while adopting its CanvasKit flags and minimal backup-API design. |
+| **Why a REST blob API instead of WebDAV?** | `GET/PUT/DELETE /sync` + `Bearer` token | Most hosted WebDAV providers lack browser **CORS** headers needed by PWAs. A tiny REST contract works identically on Cloudflare D1 and on any Node/Docker/VPS host. |
+| **Why not host one shared public multi-user server?** | Self-hosted per household/user | Shared hosting hits D1 free storage/write limits quickly and creates privacy, GDPR, and abuse liability. Self-hosting stays $0 per user, fully isolated, and GDPR-minimal. |
+| **Why not deploy `vfyuj/cashew-selfhosted` directly?** | Kept this fork; adopted key learnings | `cashew-selfhosted` is strictly online-only (no offline edits) and requires an always-on Docker server. We kept Cashew's local IndexedDB storage while adopting its CanvasKit flags and minimal backup-API design. |
 
-### Target UI Scope (planned on `dev`)
+### Data Durability & Recovery Model
+- `SYNC_TOKEN` is **only an API access key**, **not** an encryption key — losing it never destroys data.
+- Full SQLite copies live locally in every paired device's IndexedDB **and** remotely in Cloudflare D1 (`sync_files` + `sync_chunks`).
+- If a token or pairing link is ever lost, rotate it via `npx wrangler secret put SYNC_TOKEN` in Cloudflare with zero data loss (or export directly with `wrangler d1 export`).
+- Because sync mirrors deletions, the recommended habit is saving **Server URL + Sync Token** (or the pairing link) in a password manager and periodically exporting a manual `.sql`/`.sqlite` backup (`Sync & Backup → Export Data File`).
+
+### Target UI Scope (next phase on a feature branch)
 Keep Cashew's battle-tested engine (categories, subcategories, budgets, accounts, transfers, search, CSV export) while simplifying the UI around 5 core workflows:
 1. Add expense, income, and transfer transactions
 2. Edit expense, income, and transfer transactions
@@ -56,7 +65,7 @@ The Flutter application lives inside the **`budget/`** subdirectory (not the rep
 |---|---|---|
 | Latest `stable` | Failed (`pub get`) | `flutter_localizations` / `easy_localization` required `intl ^0.20.3`, conflicting with `budget/pubspec.yaml` (`intl: ^0.18.1`). |
 | `3.16.9` (Dart `3.2.6`) | Failed (`pub get`) | `image_picker >=1.1.0` requires Dart SDK `>=3.3.0 <4.0.0`. |
-| **`3.19.6`** (Dart `3.3.x` + `intl 0.18.1`) | **Succeeded** | Matches all constraints in `budget/pubspec.yaml` with zero dependency edits. |
+| **`3.19.6`** (Dart `3.3.x` + `intl 0.18.1`) | **Succeeded** | Matches all constraints in `budget/pubspec.yaml`, including `qr_flutter: ^4.1.0` (which resolves transitive `qr: 3.0.1` — note `qr 3.0.2` requires Dart `>=3.4.0`). |
 
 ### Final Cloudflare Build Command
 ```bash
@@ -69,76 +78,77 @@ git clone https://github.com/flutter/flutter.git -b 3.19.6 --depth 1 /tmp/flutte
 
 **Why these flags matter:**
 - `--base-href "/"`: Cloudflare serves the app at the root of the `*.workers.dev` origin (unlike GitHub Pages project URLs, which required `"/Cashew/"`).
-- `--web-renderer canvaskit`: Prevents Flutter `3.19`'s default `auto` mode from falling back to the legacy HTML renderer on phones (which degraded rendering and could crash iPhone Safari on the Budgets view).
+- `--web-renderer canvaskit`: Prevents Flutter `3.19`'s default `auto` mode from falling back to the legacy HTML renderer on phones.
 - `--dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/`: Serves CanvasKit from the local `build/web/canvaskit/` copy instead of downloading several MB from `www.gstatic.com` on every launch.
 
 ---
 
-## 4. Phase 1: GitHub Pages & Google Cloud OAuth (Historical Reference)
+## 4. Historical Reference: Phase 1 (GitHub Pages & Google Cloud OAuth)
 
-Initially, the fork deployed to GitHub Pages via GitHub Actions (`.github/workflows/deploy-pages.yml`, later removed in favor of Cloudflare Builds).
+This fork originally deployed to GitHub Pages via GitHub Actions (`.github/workflows/deploy-pages.yml`, later deleted) and used Cashew's built-in Google Drive `appDataFolder` sync. **Google Sign-In and Google Drive sync have been completely removed on `dev`**; this section is retained only as historical context:
 
-### Google Cloud Console Setup Parameters
-- **APIs enabled:**
-  - **Google Drive API** (`drive.googleapis.com`)
-  - **People API** (`people.googleapis.com`) — **required!** Without it, `google_sign_in_web` fails with HTTP `403 SERVICE_DISABLED` when fetching `content-people.googleapis.com/v1/people/me`.
-- **OAuth Consent Screen:** `External`, **Testing** mode, household Google accounts added under **Test users** (avoids Google verification for personal use).
-- **Scopes:**
-  - `https://www.googleapis.com/auth/userinfo.email`
-  - `https://www.googleapis.com/auth/userinfo.profile`
-  - `https://www.googleapis.com/auth/drive.appdata`
-  - Optional (attachments only): `https://www.googleapis.com/auth/drive.file`
-- **OAuth Client ID:** Type **`Web application`** (`Client Secret` is **not** needed for browser sign-in).
-- **Authorized JavaScript origins:** Production origins only (no trailing slash, no sub-path), e.g.:
-  - `https://<username>.github.io`
-  - `https://<worker-name>.<subdomain>.workers.dev`
-  - Do **not** add `dev`/preview origins, preventing accidental writes to the live Google Drive `appDataFolder`.
-- **Code location:** `budget/web/index.html`, line 21:
-  ```html
-  <meta name="google-signin-client_id" content="<YOUR_WEB_CLIENT_ID>.apps.googleusercontent.com">
-  ```
-- **Firebase note:** Cashew's Google Drive `appDataFolder` sync does **not** use Firebase Auth (`syncClient.dart` uses `googleUser.authHeaders` + `drive.DriveApi` directly). The `iframe.js:322` Firebase unauthorized-domain message in DevTools is harmless for Drive sync.
-- **Harmless browser warnings observed during working sync:** `apple-mobile-web-app-capable deprecated`, `iframe.js:322`, `google_sign_in signIn deprecated`, `Cross-Origin-Opener-Policy`, `VideoFrame`, `Error parsing version number`.
-- **Successful sync log sequence:** `Creating sync backup` → `LOADING SYNC DB` → `UPDATED WALLET CURRENCY` → `DONE SYNCING` → `Entire app loaded`.
-- **403 scope troubleshooting:** If Drive sync reports `Request had insufficient authentication scopes`, sign out in Cashew, revoke access in Google Account permissions, sign back in, and ensure the Google Drive checkbox is explicitly ticked.
-
-### Why We Moved Away from Google Drive Web Sync & GitHub Pages
-1. **Expiring web tokens:** Under Google Identity Services (`google_sign_in_web`), silent sign-in on web no longer grants Drive scopes (`budget/lib/widgets/accountAndBackup.dart`), forcing repeated manual re-logins roughly every hour.
-2. **iOS Safari PWA offline issues:** Flutter `3.19`'s default `flutter_service_worker.js` `onlineFirst` handler threw `FetchEvent.respondWith received an error: TypeError: Load failed` offline on iPhone Safari, and cold offline launch showed a black screen.
-3. **No isolated branch previews:** Free GitHub Pages cannot host private repos or separate-origin preview branches.
+- Required enabling both **Google Drive API** (`drive.googleapis.com`) and **People API** (`people.googleapis.com`) — omitting People API caused HTTP `403 SERVICE_DISABLED`.
+- Required an `External` OAuth Consent Screen in Testing mode with household test users and a `Web application` Client ID placed in `budget/web/index.html` (`google-signin-client_id`, now removed on `dev`).
+- Did **not** use Firebase Auth; `iframe.js:322` unauthorized-domain warnings were harmless for Drive sync.
+- **Why it was removed:**
+  1. `google_sign_in_web` silent sign-in no longer refreshes Drive scopes (`accountAndBackup.dart`), forcing manual re-login roughly every hour.
+  2. Every new origin (e.g., preview URLs) triggered `Error 400: origin_mismatch`, and adding preview URLs risked overwriting production Drive data.
+  3. Flutter `3.19`'s default `onlineFirst` Service Worker failed offline on iOS Safari PWA (`FetchEvent.respondWith received an error: TypeError: Load failed` / black screen).
+  4. Users can export manual backups directly and optionally use self-hosted sync without any Google account.
 
 ---
 
 ## 5. Learnings from `vfyuj/cashew-selfhosted`
 
-Reviewing the open-source fork [`vfyuj/cashew-selfhosted`](https://github.com/vfyuj/cashew-selfhosted) surfaced four key insights:
-1. Self-hosting CanvasKit (`FLUTTER_WEB_CANVASKIT_URL=/canvaskit/`) removes the blocking multi-MB `gstatic.com` fetch on every load.
+Reviewing [`vfyuj/cashew-selfhosted`](https://github.com/vfyuj/cashew-selfhosted) surfaced four insights:
+1. Self-hosting CanvasKit (`FLUTTER_WEB_CANVASKIT_URL=/canvaskit/`) removes the blocking `gstatic.com` fetch on every load.
 2. Forcing `--web-renderer canvaskit` eliminates Flutter `3.19`'s mobile HTML renderer bugs on iOS Safari.
-3. Even `cashew-selfhosted` deliberately drops offline editing (strictly online-only server ledger) and requires an always-on Docker host.
-4. Keeping file backup/sync down to simple `LIST / GET / PUT / DELETE` endpoints keeps the server trivial and portable.
+3. Even `cashew-selfhosted` drops offline editing (strictly online-only server ledger) and requires an always-on Docker host.
+4. Keeping file sync down to simple `LIST / GET / PUT / DELETE` endpoints keeps the server trivial and portable.
 
 *(Note: `cashew-selfhosted` upgraded to Flutter `3.44.0`, noting a fix for iOS 26 Safari password autofill.)*
 
 ---
 
-## 6. Phase 2: Cloudflare Workers (Static Assets) Configuration
+## 6. Unified Cloudflare Workers + D1 Deployment (`dev` Branch)
 
-This fork uses Cloudflare's unified **Workers Builds** pipeline rather than legacy Cloudflare Pages, building directly inside Cloudflare's build environment (consuming **0 GitHub Actions minutes**).
+This fork uses Cloudflare's **Workers Builds** pipeline rather than legacy Cloudflare Pages, building directly inside Cloudflare (**0 GitHub Actions minutes**). One Worker serves both the Flutter web app and the `/sync` API backed by D1.
 
 ### Root `wrangler.jsonc`
-On **`dev`** (and to be merged into `main` for preview deploys):
 ```jsonc
 {
   "name": "cashew-tomna",
+  "main": "./sync-server/cloudflare-worker/src/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./budget/build/web",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": ["/health", "/sync", "/sync/*"]
   },
-  "previews": {}
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cashew-sync-db"
+    }
+  ],
+  "previews": {},
+  "workers_dev": true,
+  "preview_urls": true
 }
 ```
-> **Important:** Wrangler `4.x` requires `"previews": {}` in `wrangler.jsonc`; without it, `npx wrangler preview` fails with *"Your Wrangler configuration is missing a `previews` block"*.
+
+### Cloudflare Workers Preview Gotchas (Solved by `scripts/wrangler-with-d1.mjs`)
+Two real-world Cloudflare Workers Preview behaviors were discovered and solved cleanly without committing any personal `database_id` values to Git:
+1. **No binding inheritance:** `npx wrangler preview` does **not** inherit top-level `d1_databases` bindings when `"previews": {}` is empty (resulting in `dbConfigured: false` at runtime).
+2. **Explicit `database_id` required in preview beta:** Unlike `wrangler deploy` and the *Deploy to Cloudflare* button (which auto-provision D1 when `database_id` is omitted), `wrangler preview` *(open beta)* fails with API error **`code: 10021`** (`binding DB of type d1 must have a database_id specified`).
+
+**Solution — `scripts/wrangler-with-d1.mjs` (zero dependencies, pure ESM):**
+- Usage: `node scripts/wrangler-with-d1.mjs preview` or `node scripts/wrangler-with-d1.mjs deploy`.
+- Targets `cashew-sync-db-dev` for `preview` (strictly isolated from prod!) and `cashew-sync-db` for `deploy`.
+- Checks optional env overrides (`D1_PREVIEW_DATABASE_ID`, `D1_DATABASE_ID`, `D1_PREVIEW_DATABASE_NAME`, `D1_DATABASE_NAME`).
+- Otherwise runs `npx wrangler d1 list --json` to locate the database UUID; if missing, runs `npx wrangler d1 create <name>` automatically.
+- Writes a temporary config in `os.tmpdir()` with absolute `main` and `assets.directory` paths plus the resolved `database_id`, executes `npx wrangler <preview|deploy> --config <tmp>`, and deletes the temp file in `finally`.
 
 ### Cloudflare Dashboard Settings
 | Setting | Value |
@@ -147,41 +157,54 @@ On **`dev`** (and to be merged into `main` for preview deploys):
 | **Framework preset** | `None` |
 | **Path / Root directory** | `/` |
 | **Build command** | See Section 3 (`flutter build web --release --base-href "/" --web-renderer canvaskit --dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/`) |
-| **Deploy command** | `npx wrangler deploy` |
-| **Preview command** | `npx wrangler preview` |
+| **Deploy command** | `node scripts/wrangler-with-d1.mjs deploy` *(or `npx wrangler deploy` on fresh auto-provisioned deploys)* |
+| **Preview command** | `node scripts/wrangler-with-d1.mjs preview` |
 | **Enable Preview builds** | Enabled (`true`) |
-| **Protect with Cloudflare Access** | Disabled (`false`) for initial PWA usability |
-| **Optional Build watch paths** | `budget/**` (avoids rebuilding on doc-only commits) |
+| **Protect with Cloudflare Access** | Disabled (`false`) for PWA usability |
+| **Optional Build watch paths** | `budget/**` (note: also watch `sync-server/**`, `scripts/**`, `wrangler.jsonc` if changed) |
 
-### Safe `dev` Branch Testing Pattern
+> **Dashboard note:** Until `dev` (which adds `"main"` to `wrangler.jsonc`) is merged into `main`, the production Worker's **Bindings** tab shows *"Bindings cannot be added to a Worker that only has static assets"*.
+
+### Safe `dev` Branch Isolation
 Because Cashew stores its web SQLite database in IndexedDB under the fixed name **`db`** (`budget/lib/database/platform/web.dart`):
 - **Never** host `dev` under a sub-path of the production origin (e.g., `/dev/`).
-- **Always** test `dev` on its separate preview origin (`*.workers.dev`), without adding that preview URL to Google OAuth origins.
-- Export a local `.sqlite` backup from production and restore it inside `dev` to compare balances, categories, and UI safely with zero risk to live data.
+- **Always** test `dev` on its separate preview origin (`*.workers.dev`), backed by the separate `cashew-sync-db-dev` D1 database.
 
 ---
 
-## 7. Phase 3: Portable 4-Route Custom Sync Architecture (`dev` Branch)
+## 7. Portable Custom Sync API, First-Run Setup & QR Pairing (`dev` Branch)
 
-Cashew's native sync (`budget/lib/struct/syncClient.dart`) already exchanges per-device SQLite snapshot files named `sync-<clientID>.sqlite`. Replacing Google Drive only requires a tiny file-sync adapter — keeping all table-merging, conflict handling, delete logs, and local IndexedDB offline persistence intact.
+Cashew's native sync (`budget/lib/struct/syncClient.dart`) exchanges per-device SQLite snapshot files named `sync-<clientID>.sqlite`. Replacing Google Drive only requires a tiny file-sync adapter — preserving table merging, conflict resolution, delete logs, and local IndexedDB storage.
 
 ### REST API Contract (`sync-server/`)
+Both **`sync-server/cloudflare-worker/src/index.js`** and **`sync-server/portable-node/server.js`** implement the exact same contract:
+
 | Route | Auth | Purpose |
 |---|---|---|
 | `GET /health` | None | Health check (`{"status":"ok","backend":"..."}`) |
+| `GET /sync/status` | None | Returns `{"initialized":bool,"dbConfigured":bool,"setupAvailable":bool,"backend":"..."}` |
+| `POST /sync/setup` | None *(one-time)* | Accepts `{"token":"<16-256 chars>"}` only when uninitialized and DB is empty; stores SHA-256 hash and locks permanently (`201`, then `409`) |
 | `GET /sync` | `Bearer` | List files (`[{name, modifiedTime, size}]`) |
 | `GET /sync/:name` | `Bearer` | Download raw `.sqlite` bytes (`application/octet-stream`) |
 | `PUT /sync/:name` | `Bearer` | Atomic upload/replace (max `20 MB`) |
 | `DELETE /sync/:name` | `Bearer` | Delete file and its chunks |
 
 **Security & correctness details:**
-- **Auth:** `Authorization: Bearer <SYNC_TOKEN>` verified using SHA-256 constant-time byte comparison. Store `SYNC_TOKEN` only as a Worker secret / environment variable — never commit it.
-- **CORS:** `Access-Control-Allow-Origin: *`, `GET, PUT, DELETE, OPTIONS`, `Authorization, Content-Type`.
-- **Filename validation:** `/^sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite$/` (blocks `..`, `/`, and `\`). Spaces and commas are intentionally permitted because Cashew's `getDeviceInfo()` (`budget/lib/functions.dart:1107`) generates values like `Macintosh intel m` on web and `iPhone15,4` on iOS.
-- **D1 chunking:** Because Cloudflare D1 enforces a **2 MB max row/BLOB limit**, `sync-server/cloudflare-worker/src/index.js` splits payloads into **512 KB binary chunks** across `sync_chunks` and commits metadata + chunks atomically via `env.DB.batch()`.
+- **Auth:** `Authorization: Bearer <token>` verified via SHA-256 constant-time byte comparison. Raw tokens are never stored in D1 or `data/.sync-config.json` (only the 64-char hex SHA-256 hash).
+- **Pre-lock override:** Setting a `SYNC_TOKEN` secret/env var locks the server immediately and disables `POST /sync/setup` (`409`).
+- **Pre-populated DB safety guard:** If `sync_files` already contains files (or `./data` already contains `sync-*.sqlite`) and neither `SYNC_TOKEN` nor a stored hash exists, `/sync/setup` fails closed (`setupAvailable: false`, `409`).
+- **CORS:** `Access-Control-Allow-Origin: *`, `GET, POST, PUT, DELETE, OPTIONS`, `Authorization, Content-Type`.
+- **Filename validation:** `/^sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite$/` (blocks `..`, `/`, and `\`). Spaces and commas are permitted because Cashew's `getDeviceInfo()` (`budget/lib/functions.dart:1107`) generates values like `Macintosh intel m` and `iPhone15,4`.
+- **D1 auto-schema & chunking:** On first request, `ensureSchema(env.DB)` creates `sync_config`, `sync_files`, and `sync_chunks` automatically (`CREATE TABLE IF NOT EXISTS`). Files are split into **512 KB binary chunks** (under D1's **2 MB** row/BLOB cap) and committed atomically via `env.DB.batch()`.
+- **Static asset fallback:** Non-API paths call `env.ASSETS.fetch(request)` when bound (unified mode), or return `404` when running standalone.
 
 ### D1 Schema (`sync-server/cloudflare-worker/schema.sql`)
 ```sql
+CREATE TABLE IF NOT EXISTS sync_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS sync_files (
   name TEXT PRIMARY KEY,
   modified_time TEXT NOT NULL,
@@ -198,32 +221,58 @@ CREATE TABLE IF NOT EXISTS sync_chunks (
 );
 ```
 
-### Deploying the Cloudflare Worker + D1 Backend
-```bash
-cd sync-server/cloudflare-worker
-npx wrangler login
-npx wrangler d1 create cashew-sync-db
-# Put the returned database_id into wrangler.jsonc under binding "DB"
-npx wrangler d1 execute cashew-sync-db --remote --file=schema.sql
-npx wrangler secret put SYNC_TOKEN   # e.g. openssl rand -base64 32
-npx wrangler deploy
-```
-> If `wrangler d1 create` appends a second binding (`cashew_sync_db`), it is harmless; the Worker reads `env.DB`.
+### Zero-CLI First-Run Browser Setup
+1. Opening a freshly deployed app triggers `GET /sync/status` (same-origin).
+2. On plain static hosts (404 / non-JSON) or already-initialized servers (`setupAvailable: false`), the check exits silently.
+3. On an uninitialized Worker with a bound empty D1 database, Cashew opens **`Set Up Cloud Sync`**:
+   - Displays the auto-detected `Server URL` (`window.location.origin`).
+   - Generates a **192-bit random token** (`Random.secure()`, 32 URL-safe base64url characters) with regenerate and copy buttons plus **`Copy All for Password Manager`**.
+   - Requires checking *"I saved my Server URL and Sync Token"* before enabling **`Activate Sync`**.
+   - Calls `POST /sync/setup` to lock the server permanently, saves credentials locally, and immediately advances to **`Sync Activated!`** displaying the QR code and `#sync=...` pairing link.
+
+> **Security note for public URLs:** Between deploying a brand-new empty instance and opening it for the first time, whoever opens it first could claim `/sync/setup` (no data exists yet, and setting `SYNC_TOKEN` in Cloudflare Dashboard locks it preemptively if desired).
+
+### QR Code & `#sync=<base64url>` Pairing (No Camera Permission Needed)
+- **Payload:** `{"v":1,"u":"<normalizedServerUrl>","t":"<token>"}` encoded as unpadded base64url in the URL hash fragment: `https://<app-origin><path>#sync=<base64url>` (~176 bytes for a typical Workers URL + token).
+- **Privacy:** Hash fragments (`#...`) are **never sent to the web server** or recorded in HTTP access logs.
+- **Immediate cleanup:** `captureRemoteSyncPairingFromBrowserUrl()` runs in `main.dart` right after `initializeSettings()`, caches the parsed config in memory, and immediately strips `#sync=...` via `window.history.replaceState(...)`.
+- **Rendering:** `qr_flutter: ^4.1.0` renders a high-contrast black-on-white QR code (`size: 232`, ECC `M`, white quiet zone) via `QrImageView`.
+- **Scanning:** Use the phone's **native Camera app** (no in-app camera scanner or permission prompt needed).
+- **Onboarding & existing devices:** Prompts **`Connect Sync Server?`** with **`Connect & Sync`** both on `OnBoardingPage` (auto-completes onboarding and pulls existing data immediately) and on already-onboarded devices (warning if replacing an existing sync server).
 
 ### Migrating Off Cloudflare (Zero Lock-In)
-`sync-server/portable-node/` provides a zero-dependency Node.js server + `Dockerfile` implementing the exact same 4 routes against a local `./data` directory (`PORT=8080`, `DATA_DIR=/data`, `SYNC_TOKEN`). To leave Cloudflare, run that container on any VPS, Raspberry Pi, or Docker host and update only **Server URL** inside Cashew's *Server Settings*.
+`sync-server/portable-node/` provides a zero-dependency Node.js server + `Dockerfile` implementing the exact same routes (including `GET /sync/status` and atomic `POST /sync/setup` via `flag: "wx"` writing `data/.sync-config.json`):
+```bash
+cd sync-server/portable-node
+docker build -t cashew-sync .
+docker run -d --name cashew-sync -p 8080:8080 -e SYNC_TOKEN="same-token" -v $(pwd)/data:/data cashew-sync
+```
+Update only **Server URL** under *Sync & Backup → Server Settings* — zero app code changes required.
 
-### Client Files Modified on `dev`
+### Client & Infrastructure Files Changed on `dev`
 | File | Change |
 |---|---|
-| `budget/lib/struct/remoteSyncClient.dart` *(new)* | Portable 4-route HTTP client (reuses existing `http` dependency; zero new packages) |
-| `budget/lib/struct/defaultPreferences.dart` | Adds `remoteSyncUrl` and `remoteSyncToken` defaults |
-| `budget/lib/struct/syncClient.dart` | Branches `createSyncBackup`, `runForceSignIn`, and `_syncData` on `isCustomSyncConfigured()`; adds `skipTimeout`; fails silently on offline auto-upload; skips web popup guard for custom sync |
-| `budget/lib/widgets/navigationFramework.dart` | Guards Google/Firebase-only background calls when `googleUser == null`; enables auto-sync via `isSyncLoggedIn()` |
-| `budget/lib/widgets/pullDownToRefreshSync.dart` | Enables pull-to-refresh when `isSyncLoggedIn()` |
-| `budget/lib/widgets/navigationSidebar.dart` | Shows sync button when `isSyncLoggedIn()` |
-| `budget/lib/widgets/accountAndBackup.dart` | Opens `AccountsPage` directly from `GoogleAccountLoginButton` (exposes both Google and Custom Sync; avoids null `googleUser!` crashes) |
-| `budget/lib/pages/accountsPage.dart` | Adds `Custom Sync Server (No Google)` setup dialog and active status card (`Sync Now`, `Server Settings`, `Reset remote sync files`, `Disconnect`); imports `databaseGlobal.dart` for `sharedPreferences` |
+| `wrangler.jsonc` | Unified Worker config (`main`, `assets.binding: "ASSETS"`, `run_worker_first`, top-level `DB`, `"previews": {}`, `workers_dev`, `preview_urls`) |
+| `scripts/wrangler-with-d1.mjs` *(new)* | Zero-dep ESM wrapper resolving/auto-creating D1 `database_id` for `preview` and `deploy` without committing IDs to Git |
+| `sync-server/cloudflare-worker/src/index.js` | Auto-schema, `/sync/status`, atomic `/sync/setup`, SHA-256 hash auth, pre-populated DB guard, 512 KB chunking, `ASSETS` fallback |
+| `sync-server/cloudflare-worker/schema.sql` | Added `sync_config` table (manual execution now optional) |
+| `sync-server/portable-node/server.js` | Parity with Worker: `/sync/status`, atomic `/sync/setup` (`flag: "wx"`), optional `SYNC_TOKEN` |
+| `budget/pubspec.yaml` | Added `qr_flutter: ^4.1.0` (resolves `qr: 3.0.1` on Dart `3.3.x`) |
+| `budget/lib/struct/remoteSyncClient.dart` *(new)* | REST client, pairing encoder/decoder, URL fragment capture + `replaceState`, `generateSecureSyncToken()`, `checkSameOriginSetupAvailable()`, `initializeRemoteSyncServer()` |
+| `budget/lib/widgets/remoteSyncPairing.dart` *(new)* | Shared `_PairingQrBox`, `showRemoteSyncPairingQrDialog()`, `maybePromptFirstRunSyncSetup()`, `maybePromptPendingRemoteSyncPairing()` |
+| `budget/lib/main.dart` | Calls `captureRemoteSyncPairingFromBrowserUrl()`; removes `EnableSignInWithGoogleFlyIn()` |
+| `budget/web/index.html` | Removes `google-signin-client_id` meta tag |
+| `budget/lib/pages/onBoardingPage.dart` | Replaces Google Sign-In with `Let's go!` + local/backup note; invokes pairing / first-run setup modals |
+| `budget/lib/pages/accountsPage.dart` | Clean `Sync & Backup` page (`Connect Sync Server`, `ExportDB`, `ImportDB`; connected card adds `Pair Device (QR)`); removes Google Drive UI & web info popup |
+| `budget/lib/widgets/accountAndBackup.dart` | Changes `GoogleAccountLoginButton` to `Sync & Backup` / `Custom Sync`; disables `signInGoogle`, `signInAndSync`, and Drive reminder popup |
+| `budget/lib/pages/settingsPage.dart` | Renames `google-drive` entry to `Sync & Backup` (keeps `ExportDB`, `ImportDB`, `ExportCSV`, `ImportCSV`) |
+| `budget/lib/struct/defaultPreferences.dart` | Adds `remoteSyncUrl` and `remoteSyncToken` |
+| `budget/lib/struct/syncClient.dart` | Custom-sync-only `createSyncBackup`, `runForceSignIn`, and `_syncData`; removes Google Drive branches |
+| `budget/lib/widgets/navigationFramework.dart` | Removes Google/Drive/Gmail background calls from `runAllCloudFunctions()`; invokes pairing / first-run setup modals |
+| `budget/lib/widgets/pullDownToRefreshSync.dart` | Enables pull-to-refresh only when `isCustomSyncConfigured()` |
+| `budget/lib/widgets/navigationSidebar.dart` | Uses `isSyncLoggedIn()` |
+
+*(Legacy `google_sign_in` / `firebase_*` packages remain in `budget/pubspec.yaml` temporarily to avoid Flutter `3.19.6` dependency churn; they are unreachable from the UI and startup flows.)*
 
 ---
 
@@ -249,26 +298,31 @@ npx wrangler deploy
 - **Recommended category palette:** Very light pastel backgrounds (`>= 13:1` contrast vs dark text) for main categories; vibrant, distinct colors for sibling subcategories.
 
 ### Resetting & Avoiding Duplicate Imports
-- Before re-importing CSV data, always wipe both local data and remote sync state:
+- Before re-importing CSV data, wipe local data (and remote sync files if connected):
   1. `More → Settings & Customization → About Cashew → Delete All Data`
-  2. `More → Login / Backup (or Account) → Sync/Devices → Reset Sync`
+  2. `Sync & Backup → Reset remote sync files` (if using self-hosted sync)
   3. (Or clear site data for the web origin in browser settings.)
 - Set the default wallet currency (e.g., `EUR`) **before** importing so newly created wallets do not default to `USD`.
 - Verify any test rows do not accidentally carry `repeat every 1 month` in the `extra` column when checking exports.
 
 ---
 
-## 9. Verification Checklist & Next Steps
+## 9. Verification Status & Production Rollout Checklist
 
-### Completed Checks on `dev`
-- Cloudflare `dev` Flutter `3.19.6` web compilation: **0 Dart errors** (`58.9s` after adding `databaseGlobal.dart` import to `accountsPage.dart`).
-- Cloudflare Worker D1 mock end-to-end test: **passed** (1.2 MB 3-chunk binary round-trip with D1 `number[]` BLOB emulation, CORS, timing-safe auth, spaces/commas in web filenames, traversal `400`, shrinking-file chunk cleanup, delete/`404`).
-- `node --check` passed on both `cloudflare-worker/src/index.js` and `portable-node/server.js`.
-- `wrangler.jsonc` valid JSON with `"previews": {}`.
+### Verified on `dev` (`19f2725`)
+- Cloudflare `dev` Flutter `3.19.6` web compilation with `qr_flutter: ^4.1.0` (`qr: 3.0.1`) and Google sync removed: **passed with 0 Dart errors** (`57.3s`).
+- `node scripts/wrangler-with-d1.mjs preview`: **passed end-to-end on Cloudflare Workers Builds** (auto-created isolated `cashew-sync-db-dev` and deployed preview cleanly).
+- Live `dev` end-to-end verification: First-Run `Set Up Cloud Sync` modal, QR code + `#sync=...` pairing, and Google-free UI **confirmed working**.
+- In-memory mock D1 test for `sync-server/cloudflare-worker/src/index.js`: **passed** (`ASSETS` fallback, `/sync/status`, short token `400`, one-time setup `201`, repeat setup `409`, 1.2 MB 3-chunk round-trip with `number[]` BLOB emulation, pre-populated DB fail-closed `409`, `env.SYNC_TOKEN` override, missing `DB` `503`).
+- `scripts/wrangler-with-d1.mjs` mock `npx` test: **passed** (env override, `d1 list` lookup, `d1 create` auto-provisioning, absolute temp-config paths, cleanup).
+- `node --check` passed on `cloudflare-worker/src/index.js`, `portable-node/server.js`, and `scripts/wrangler-with-d1.mjs`. *(Live TCP test of `portable-node/server.js` was not run in the sandboxed environment.)*
 
-### Remaining Steps
-1. Finish deploying `cashew-sync-api` Worker + D1 (`schema.sql`, `SYNC_TOKEN` secret, `wrangler deploy`).
-2. Confirm the `dev` Cloudflare preview deploy passes with `"previews": {}` and CanvasKit flags.
-3. Restore a production `.sqlite` backup on `dev`, configure `Custom Sync Server (No Google)`, and test two-device round-trip sync without Google Sign-In.
-4. Merge `dev` into `main` once validated.
-5. Plan incremental UI simplification on a new branch covering the 5 target workflows.
+### Production (`main`) Rollout Steps
+1. Set Cloudflare Dashboard **Deploy command** to `node scripts/wrangler-with-d1.mjs deploy` (and keep **Preview command** as `node scripts/wrangler-with-d1.mjs preview`).
+2. Decide on existing `cashew-sync-db` contents before merging:
+   - To run the First-Run Setup modal on `main` and restore a `.sqlite` backup: ensure `cashew-sync-db` is empty.
+   - To keep an existing standalone token: add `SYNC_TOKEN` as a secret on the unified Worker.
+3. Merge `doc` → `main`, then `dev` → `main`.
+4. Optionally delete the legacy standalone `cashew-sync-api` Worker once production runs from the unified Worker (keep `cashew-sync-db`).
+5. Save `Server URL + Sync Token` (or pairing link) in a password manager and keep periodic manual `.sql`/`.sqlite` backups.
+6. Next phase (on a feature branch): simplify the UI around the 5 core workflows.

@@ -36,7 +36,7 @@
   <div class="grid">
     <div class="card"><div class="label">App Root</div><div class="val"><code>budget/</code> (not repo root)</div></div>
     <div class="card"><div class="label">Pinned Toolchain</div><div class="val">Flutter <code>3.19.6</code> · Dart <code>3.3.x</code> · <code>intl 0.18.1</code></div></div>
-    <div class="card"><div class="label">Hosting</div><div class="val">Cloudflare Workers (Static Assets)</div></div>
+    <div class="card"><div class="label">Hosting &amp; Sync</div><div class="val">Unified Cloudflare Worker + Assets + D1 (Google-free on <code>dev</code>)</div></div>
     <div class="card"><div class="label">Database (Web)</div><div class="val">Drift SQLite over IndexedDB (<code>'db'</code>)</div></div>
   </div>
 
@@ -46,7 +46,7 @@
       <li><strong>Documentation language:</strong> Always write repo docs, READMEs, and technical notes in <strong>English</strong>. Exclude non-Cashew personal finance notes.</li>
       <li><strong>Zero secrets in Git:</strong> Never commit <code>SYNC_TOKEN</code>, personal emails, private D1 <code>database_id</code> values, Cloudflare Account IDs, or local absolute paths.</li>
       <li><strong>Branch isolation:</strong> Keep <code>main</code> stable (production deploy). Put documentation PRs on <code>doc</code>; put code changes and UI simplification on <code>dev</code> (or feature branches).</li>
-      <li><strong>No vendor lock-in:</strong> Do not introduce Cloudflare-specific SDKs inside <code>budget/lib/</code>. Talk only to the generic 4-route REST blob sync API.</li>
+      <li><strong>No Google sync &amp; no vendor lock-in:</strong> Do not re-introduce Google Sign-In / Drive UI or Cloudflare-specific SDKs inside <code>budget/lib/</code>. Talk only to the generic REST blob sync API.</li>
     </ul>
   </div>
 
@@ -56,20 +56,31 @@
     <tbody>
       <tr><td><code>main</code></td><td>Production Cloudflare Workers deployment</td><td>Always keep deployable; do not commit untested experiments directly.</td></tr>
       <tr><td><code>doc</code></td><td>English documentation + <code>agents.html</code></td><td>Branched directly from <code>main</code> for clean direct merge.</td></tr>
-      <tr><td><code>dev</code></td><td>Portable custom sync adapter (<code>sync-server/</code> + Dart changes) and future UI simplification</td><td>Deploys to an isolated Cloudflare Worker preview URL.</td></tr>
+      <tr><td><code>dev</code></td><td>Unified Worker + D1 sync, first-run browser setup, QR pairing, Google removal (verified at <code>19f2725</code>)</td><td>Deploys to isolated preview origin with isolated <code>cashew-sync-db-dev</code> D1 database.</td></tr>
     </tbody>
   </table>
 
   <h2>2. Build &amp; Deploy Contract</h2>
-  <p>Root <code>wrangler.jsonc</code> targets Cloudflare Workers Static Assets (not legacy Pages):</p>
+  <p>Root <code>wrangler.jsonc</code> configures a unified Worker serving both static Flutter assets and the sync API (with zero hardcoded <code>database_id</code>):</p>
   <pre><code>{
   "name": "cashew-tomna",
+  "main": "./sync-server/cloudflare-worker/src/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./budget/build/web",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "run_worker_first": ["/health", "/sync", "/sync/*"]
   },
-  "previews": {}
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cashew-sync-db"
+    }
+  ],
+  "previews": {},
+  "workers_dev": true,
+  "preview_urls": true
 }</code></pre>
   <p><strong>Exact Cloudflare Build command:</strong></p>
   <pre><code>git clone https://github.com/flutter/flutter.git -b 3.19.6 --depth 1 /tmp/flutter \
@@ -78,10 +89,11 @@
   &amp;&amp; /tmp/flutter/bin/flutter pub get \
   &amp;&amp; /tmp/flutter/bin/flutter build web --release --base-href "/" --web-renderer canvaskit --dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/</code></pre>
   <ul>
-    <li><strong>Deploy command:</strong> <code>npx wrangler deploy</code></li>
-    <li><strong>Preview command:</strong> <code>npx wrangler preview</code> (requires <code>"previews": {}</code> in <code>wrangler.jsonc</code> under Wrangler 4.x)</li>
-    <li><strong>Do not bump Flutter blindly:</strong> <code>latest stable</code> breaks on <code>intl ^0.18.1</code>; Flutter <code>3.16.9</code> breaks on <code>image_picker &gt;=1.1.0</code> (needs Dart <code>&gt;=3.3.0</code>). Flutter <code>3.19.6</code> satisfies both with zero pubspec edits.</li>
-    <li><strong>Do not drop CanvasKit flags:</strong> Without <code>FLUTTER_WEB_CANVASKIT_URL=/canvaskit/</code>, Flutter downloads several MB from <code>www.gstatic.com</code> on launch. Without <code>--web-renderer canvaskit</code>, Flutter 3.19 serves the buggy HTML renderer on phones.</li>
+    <li><strong>Deploy command:</strong> <code>node scripts/wrangler-with-d1.mjs deploy</code> (or <code>npx wrangler deploy</code> on fresh auto-provisioned deploys)</li>
+    <li><strong>Preview command:</strong> <code>node scripts/wrangler-with-d1.mjs preview</code> (auto-finds or creates <code>cashew-sync-db-dev</code>, writes a temp config in <code>os.tmpdir()</code> with absolute paths and resolved <code>database_id</code>, and cleans up)</li>
+    <li><strong>Optional build env vars:</strong> <code>D1_DATABASE_ID</code>, <code>D1_PREVIEW_DATABASE_ID</code>, <code>D1_DATABASE_NAME</code>, <code>D1_PREVIEW_DATABASE_NAME</code></li>
+    <li><strong>Do not bump Flutter blindly:</strong> <code>latest stable</code> breaks on <code>intl ^0.18.1</code>; Flutter <code>3.16.9</code> breaks on <code>image_picker &gt;=1.1.0</code>. Flutter <code>3.19.6</code> satisfies all constraints including <code>qr_flutter: ^4.1.0</code> (resolves transitive <code>qr: 3.0.1</code>; <code>qr 3.0.2</code> needs Dart <code>&gt;=3.4.0</code>).</li>
+    <li><strong>Do not drop CanvasKit flags:</strong> <code>--web-renderer canvaskit --dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/</code> avoids Flutter 3.19's mobile HTML renderer and the blocking <code>gstatic.com</code> download.</li>
     <li>Legacy <code>.github/workflows/deploy-pages.yml</code> was deleted; Cloudflare builds directly (0 GitHub Actions minutes).</li>
   </ul>
 
@@ -89,21 +101,27 @@
   <table>
     <thead><tr><th>Path</th><th>Responsibility</th></tr></thead>
     <tbody>
-      <tr><td><code>budget/pubspec.yaml</code></td><td>Dependencies (note <code>intl: ^0.18.1</code>, <code>image_picker: ^1.1.2</code>, <code>drift: ^2.14.0</code>, transitive <code>http</code>).</td></tr>
-      <tr><td><code>budget/web/index.html</code></td><td>Web entry point; line 21 holds <code>&lt;meta name="google-signin-client_id"&gt;</code>. Firebase JS module is unused by Drive <code>appDataFolder</code> sync.</td></tr>
+      <tr><td><code>wrangler.jsonc</code></td><td>Unified Worker + static <code>ASSETS</code> + D1 config (<code>"previews": {}</code>, no hardcoded <code>database_id</code>).</td></tr>
+      <tr><td><code>scripts/wrangler-with-d1.mjs</code> <em>(dev)</em></td><td>Zero-dep ESM wrapper resolving/auto-creating D1 <code>database_id</code> for <code>preview</code> (<code>cashew-sync-db-dev</code>) and <code>deploy</code> (<code>cashew-sync-db</code>).</td></tr>
+      <tr><td><code>budget/pubspec.yaml</code></td><td>Dependencies (<code>intl: ^0.18.1</code>, <code>image_picker: ^1.1.2</code>, <code>drift: ^2.14.0</code>, <code>qr_flutter: ^4.1.0</code> on <code>dev</code>). Legacy <code>google_sign_in</code> / <code>firebase_*</code> packages remain temporarily to avoid dependency churn but are unreachable from UI/startup.</td></tr>
+      <tr><td><code>budget/web/index.html</code></td><td>Web entry point. <code>google-signin-client_id</code> meta tag removed on <code>dev</code>.</td></tr>
       <tr><td><code>budget/web/manifest.json</code></td><td>PWA manifest (<code>start_url: "."</code>, <code>display: "standalone"</code>).</td></tr>
       <tr><td><code>budget/lib/database/platform/web.dart</code></td><td>Constructs Drift DB over IndexedDB using fixed storage key <code>'db'</code> (plus <code>InMemoryWebStorage</code> for remote sync DB reads).</td></tr>
       <tr><td><code>budget/lib/struct/databaseGlobal.dart</code></td><td>Declares global <code>sharedPreferences</code> and <code>database</code>. Must be imported whenever referencing <code>sharedPreferences</code>.</td></tr>
       <tr><td><code>budget/lib/struct/settings.dart</code></td><td>Generates <code>clientID</code> from <code>getDeviceInfo()</code> (truncated to 17 chars, <code>-</code> replaced with <code>_</code>, plus epoch ms).</td></tr>
       <tr><td><code>budget/lib/functions.dart:1107</code></td><td><code>getDeviceInfo()</code> — returns strings with <strong>spaces and commas</strong> (e.g. <code>Macintosh intel m</code>, <code>iPhone15,4</code>).</td></tr>
-      <tr><td><code>budget/lib/struct/syncClient.dart</code></td><td>Per-device SQLite snapshot sync (<code>sync-&lt;clientID&gt;.sqlite</code>). Merges wallets, categories, budgets, limits, transactions, titles, scanner templates, objectives, and delete logs.</td></tr>
-      <tr><td><code>budget/lib/widgets/accountAndBackup.dart</code></td><td>Google Sign-In (<code>google_sign_in_web</code>), Drive backup/sync helpers, <code>GoogleAccountLoginButton</code>.</td></tr>
-      <tr><td><code>budget/lib/pages/accountsPage.dart</code></td><td>Account / Backup / Sync management UI (on <code>dev</code>, also hosts <code>Custom Sync Server (No Google)</code>).</td></tr>
-      <tr><td><code>budget/lib/widgets/navigationFramework.dart</code></td><td><code>runAllCloudFunctions()</code>, page stack, <code>watchAllForAutoSync()</code> listener.</td></tr>
-      <tr><td><code>budget/lib/struct/defaultPreferences.dart</code></td><td>Default <code>appStateSettings</code> keys (<code>backupSync</code>, <code>syncEveryChange</code>; on <code>dev</code>: <code>remoteSyncUrl</code>, <code>remoteSyncToken</code>).</td></tr>
-      <tr><td><code>budget/lib/struct/remoteSyncClient.dart</code> <em>(dev)</em></td><td>Portable 4-route HTTP sync client using <code>package:http/http.dart</code>.</td></tr>
-      <tr><td><code>sync-server/cloudflare-worker/</code> <em>(dev)</em></td><td>Cloudflare Worker + D1 backend (512 KB chunked BLOB storage, atomic <code>batch()</code>).</td></tr>
-      <tr><td><code>sync-server/portable-node/</code> <em>(dev)</em></td><td>Zero-dependency Node.js + Dockerfile fallback with the exact same REST API.</td></tr>
+      <tr><td><code>budget/lib/struct/syncClient.dart</code></td><td>Per-device SQLite snapshot sync (<code>sync-&lt;clientID&gt;.sqlite</code>). Google Drive upload/download branches removed on <code>dev</code>.</td></tr>
+      <tr><td><code>budget/lib/struct/remoteSyncClient.dart</code> <em>(dev)</em></td><td>REST client, <code>#sync=&lt;base64url&gt;</code> encoder/decoder, URL fragment capture + <code>history.replaceState</code>, <code>generateSecureSyncToken()</code>, <code>checkSameOriginSetupAvailable()</code>, <code>initializeRemoteSyncServer()</code>.</td></tr>
+      <tr><td><code>budget/lib/widgets/remoteSyncPairing.dart</code> <em>(dev)</em></td><td><code>_PairingQrBox</code> (<code>QrImageView</code>, size 232, ECC M), <code>showRemoteSyncPairingQrDialog()</code>, 2-step <code>maybePromptFirstRunSyncSetup()</code>, <code>maybePromptPendingRemoteSyncPairing()</code>.</td></tr>
+      <tr><td><code>budget/lib/main.dart</code></td><td>Calls <code>captureRemoteSyncPairingFromBrowserUrl()</code> after <code>initializeSettings()</code>; removes <code>EnableSignInWithGoogleFlyIn()</code>.</td></tr>
+      <tr><td><code>budget/lib/pages/onBoardingPage.dart</code></td><td>Google Sign-In removed (<code>Let's go!</code> + local/backup note); triggers pairing or first-run setup modal.</td></tr>
+      <tr><td><code>budget/lib/pages/accountsPage.dart</code></td><td><code>Sync &amp; Backup</code> page (<code>Connect Sync Server</code>, <code>ExportDB</code>, <code>ImportDB</code>; connected card adds <code>Sync Now</code>, <code>Server Settings</code>, <code>Pair Device (QR)</code>, <code>Reset remote sync files</code>).</td></tr>
+      <tr><td><code>budget/lib/widgets/accountAndBackup.dart</code></td><td><code>GoogleAccountLoginButton</code> renamed to <code>Sync &amp; Backup</code> / <code>Custom Sync</code>; <code>signInGoogle</code>, <code>signInAndSync</code>, and Drive reminder popup disabled.</td></tr>
+      <tr><td><code>budget/lib/pages/settingsPage.dart</code></td><td><code>google-drive</code> button renamed to <code>Sync &amp; Backup</code>; manual <code>ExportDB</code>/<code>ImportDB</code>/<code>ExportCSV</code>/<code>ImportCSV</code> preserved.</td></tr>
+      <tr><td><code>budget/lib/widgets/navigationFramework.dart</code></td><td>Strips Google/Drive/Gmail background calls from <code>runAllCloudFunctions()</code>; triggers pairing or first-run setup modal.</td></tr>
+      <tr><td><code>budget/lib/widgets/pullDownToRefreshSync.dart</code></td><td>Pull-to-refresh enabled only when <code>isCustomSyncConfigured()</code>.</td></tr>
+      <tr><td><code>sync-server/cloudflare-worker/</code> <em>(dev)</em></td><td>Unified Worker + D1 backend (auto-schema, <code>/sync/status</code>, atomic <code>/sync/setup</code>, 512 KB chunking, <code>ASSETS</code> fallback).</td></tr>
+      <tr><td><code>sync-server/portable-node/</code> <em>(dev)</em></td><td>Zero-dependency Node.js + Dockerfile fallback implementing the exact same REST API (including atomic <code>/sync/setup</code> via <code>flag: "wx"</code>).</td></tr>
       <tr><td><code>docs/DOCUMENTATION.md</code></td><td>Full human-readable technical documentation (English, Cashew-only).</td></tr>
     </tbody>
   </table>
@@ -113,6 +131,8 @@
     <thead><tr><th>Method &amp; Route</th><th>Auth</th><th>Response / Behavior</th></tr></thead>
     <tbody>
       <tr><td><code>GET /health</code></td><td>None</td><td><code>200 {"status":"ok","backend":"..."}</code></td></tr>
+      <tr><td><code>GET /sync/status</code></td><td>None</td><td><code>200 {"initialized":bool,"dbConfigured":bool,"setupAvailable":bool,"backend":"..."}</code></td></tr>
+      <tr><td><code>POST /sync/setup</code></td><td>None <em>(one-time)</em></td><td>Body <code>{"token":"&lt;16-256 chars&gt;"}</code>; stores SHA-256 hex hash atomically; <code>201</code> once, <code>409</code> forever after</td></tr>
       <tr><td><code>GET /sync</code></td><td><code>Bearer</code></td><td><code>200 [{"name":"sync-...sqlite","modifiedTime":"ISO-8601 UTC","size":123}]</code></td></tr>
       <tr><td><code>GET /sync/:name</code></td><td><code>Bearer</code></td><td><code>200 application/octet-stream</code> (raw SQLite bytes) or <code>404</code></td></tr>
       <tr><td><code>PUT /sync/:name</code></td><td><code>Bearer</code></td><td>Atomic upload/replace (max <code>20 MB</code>); <code>200 {"name","modifiedTime","size"}</code></td></tr>
@@ -120,26 +140,28 @@
     </tbody>
   </table>
   <ul>
-    <li><strong>Token check:</strong> SHA-256 constant-time comparison against <code>SYNC_TOKEN</code> secret.</li>
-    <li><strong>Filename regex:</strong> <code>/^sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite$/</code> (rejects <code>..</code>, <code>/</code>, <code>\</code>). Always keep spaces &amp; commas allowed or sanitize consistently on both client and server.</li>
-    <li><strong>D1 constraint:</strong> Cloudflare D1 caps single rows/BLOBs at <strong>2 MB</strong> and returns BLOBs as <code>number[]</code> in <code>.all()</code>. Always chunk uploads (512 KB) and coerce chunk data with <code>data instanceof Uint8Array ? data : new Uint8Array(data)</code>.</li>
+    <li><strong>Auth &amp; recovery:</strong> Constant-time SHA-256 comparison. Raw tokens are never stored server-side. <code>SYNC_TOKEN</code> is an API key (not encryption): resetting it via <code>wrangler secret put SYNC_TOKEN</code> preserves all D1 data and overrides <code>/sync/setup</code>.</li>
+    <li><strong>Pre-populated DB guard:</strong> If <code>sync_files</code> (or Node <code>DATA_DIR</code>) already has files and no token/hash is configured, <code>/sync/status</code> returns <code>setupAvailable: false</code> and <code>/sync/setup</code> returns <code>409</code>.</li>
+    <li><strong>QR pairing fragment:</strong> <code>#sync=&lt;unpadded base64url({"v":1,"u":"&lt;url&gt;","t":"&lt;token&gt;"})&gt;</code>. Never sent to servers; stripped immediately via <code>history.replaceState</code>.</li>
+    <li><strong>Filename regex:</strong> <code>/^sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite$/</code> (rejects <code>..</code>, <code>/</code>, <code>\</code>; allows spaces and commas from <code>getDeviceInfo()</code>).</li>
+    <li><strong>D1 constraints:</strong> Max <strong>2 MB</strong> per row/BLOB; BLOBs return as <code>number[]</code> in <code>.all()</code>. Always chunk at 512 KB and wrap chunk reads with <code>data instanceof Uint8Array ? data : new Uint8Array(data)</code>.</li>
   </ul>
 
   <h2>5. Known Pitfalls &amp; Gotchas</h2>
   <ul>
+    <li><strong><code>wrangler preview</code> D1 quirks:</strong> Empty <code>"previews": {}</code> does <strong>not</strong> inherit top-level <code>d1_databases</code>, and <code>wrangler preview</code> beta fails with <code>code: 10021</code> if <code>database_id</code> is omitted. Always invoke previews via <code>node scripts/wrangler-with-d1.mjs preview</code>.</li>
+    <li><strong>Static-assets-only Dashboard state:</strong> Until <code>dev</code> (which adds <code>"main"</code>) is merged into <code>main</code>, the Cloudflare Dashboard disables the Bindings tab on the production Worker.</li>
     <li><strong>Same-origin DB collision:</strong> Never deploy <code>dev</code> under a path of the production origin. Both share IndexedDB <code>'db'</code> and <code>localStorage</code>.</li>
-    <li><strong>Google Drive web token expiry:</strong> <code>google_sign_in_web</code> silent sign-in no longer grants Drive scopes; tokens expire after ~1 hour. Do not rely on silent refresh on web.</li>
-    <li><strong>Google People API:</strong> Google Sign-In on web requires <code>people.googleapis.com</code> enabled (in addition to <code>drive.googleapis.com</code>), otherwise login fails with HTTP <code>403 SERVICE_DISABLED</code>.</li>
-    <li><strong>Harmless console logs:</strong> <code>iframe.js:322</code> Firebase unauthorized-domain message, <code>apple-mobile-web-app-capable</code> deprecation, <code>signIn</code> deprecated, <code>Cross-Origin-Opener-Policy</code>, and <code>VideoFrame</code> warnings do not block Drive sync.</li>
-    <li><strong>iOS Safari PWA offline boot:</strong> Flutter 3.19's default <code>flutter_service_worker.js</code> <code>onlineFirst</code> handler can fail offline with <code>FetchEvent.respondWith received an error: TypeError: Load failed</code> or show a black screen. Test offline behavior explicitly on physical iOS Safari before promising offline cold-start support.</li>
-    <li><strong>Edit-transaction color clash (upstream Issue #206):</strong> Muted blue-grey category colors blend into Cashew's default accent color, hiding selected subcategory pills and the green income arrow. Recommended setup: Light theme, white accent, Material You off, pastel main categories, saturated subcategories.</li>
+    <li><strong>No camera permission needed:</strong> Do not add a camera scanner package — the native phone camera scans the QR code directly and launches the <code>#sync=...</code> URL.</li>
+    <li><strong>iOS Safari PWA offline boot:</strong> Flutter 3.19's default <code>flutter_service_worker.js</code> <code>onlineFirst</code> handler can fail offline with <code>FetchEvent.respondWith received an error: TypeError: Load failed</code> or show a black screen. Test offline cold starts on physical iOS Safari before claiming offline guarantees.</li>
+    <li><strong>Edit-transaction color clash (upstream Issue #206):</strong> Muted blue-grey category colors blend into Cashew's default accent color. Recommended setup: Light theme, white accent, Material You off, pastel main categories, saturated subcategories.</li>
     <li><strong>CSV subcategory import:</strong> Cashew resolves subcategories from the <code>Category</code> column. Names must be globally unique (case-insensitive) across parents to avoid merging.</li>
-    <li><strong>Duplicate imports &amp; currency:</strong> Wipe local DB + reset sync before re-importing full CSVs. Set default currency before importing so wallets do not initialize as <code>USD</code>.</li>
-    <li><strong>Flutter 3.19 <code>dart2js</code> error check:</strong> If modifying Dart without a local Flutter SDK, carefully verify imports for globals (e.g., <code>sharedPreferences</code> in <code>databaseGlobal.dart</code>, <code>getTimeLastSynced</code> in <code>navigationSidebar.dart</code>, <code>DBFileInfo</code> via <code>tables.dart</code>).</li>
+    <li><strong>Duplicate imports &amp; currency:</strong> Wipe local DB + reset remote sync files before re-importing full CSVs. Set default currency before importing so wallets do not initialize as <code>USD</code>.</li>
+    <li><strong>Flutter 3.19 <code>dart2js</code> error check:</strong> Without a local Flutter SDK, manually verify imports for globals (e.g., <code>sharedPreferences</code> in <code>databaseGlobal.dart</code>, <code>getTimeLastSynced</code> in <code>navigationSidebar.dart</code>, <code>SnackbarMessage</code> in <code>globalSnackbar.dart</code>) and guard <code>dialogCtx.mounted</code> / <code>context.mounted</code> across awaits.</li>
   </ul>
 
   <h2>6. Target Product Scope for Future UI Work</h2>
-  <p>When simplifying UI on <code>dev</code> (or feature branches), prioritize these 5 capabilities and avoid adding unnecessary bloat:</p>
+  <p>When simplifying UI on a feature branch after merging <code>dev</code>, prioritize these 5 capabilities and avoid unnecessary bloat:</p>
   <ol>
     <li>Add expense, income, and transfer transactions</li>
     <li>Edit expense, income, and transfer transactions</li>
@@ -152,9 +174,9 @@
   <ul>
     <li>Verify changes stay scoped to the intended branch (<code>doc</code> = docs only, <code>dev</code> = code/sync/UI, never push experiments to <code>main</code>).</li>
     <li>Scan all new/edited docs and diffs for accidental secrets, emails, D1 IDs, Account IDs, or absolute local paths.</li>
-    <li>For JS server changes: run <code>node --check</code> and an in-memory D1 mock test covering multi-chunk (&gt;512 KB) PUT/GET/replace/DELETE, CORS, 401 auth, spaced/comma filenames, and path-traversal rejection.</li>
+    <li>For JS server/script changes: run <code>node --check</code> plus mock D1 / mock <code>npx</code> end-to-end tests covering auto-schema, one-time setup, <code>409</code> locks, multi-chunk (&gt;512 KB) PUT/GET/replace/DELETE, CORS, 401 auth, spaced/comma filenames, and path-traversal rejection.</li>
     <li>For JSON/JSONC edits (<code>wrangler.jsonc</code>): validate syntax with Python/Node and verify <code>"previews": {}</code> remains present.</li>
-    <li>For Dart edits: double-check every referenced symbol's import path and null-safety before pushing to Cloudflare's build runner.</li>
+    <li>For Dart edits: double-check every referenced symbol's import path, bracket balance, and null-safety before pushing to Cloudflare's build runner.</li>
   </ul>
 </main>
 </body>
