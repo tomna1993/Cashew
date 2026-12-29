@@ -2,7 +2,21 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:universal_html/html.dart' as html;
+
+class RemoteSyncPairingConfig {
+  final String url;
+  final String token;
+
+  const RemoteSyncPairingConfig({
+    required this.url,
+    required this.token,
+  });
+}
+
+RemoteSyncPairingConfig? pendingRemoteSyncPairing;
 
 class RemoteSyncFile {
   final String name;
@@ -174,4 +188,113 @@ Future<List<RemoteSyncFile>> testRemoteSyncConnection({
     overrideBaseUrl: baseUrl,
     overrideToken: token,
   );
+}
+
+String? encodeRemoteSyncPairing(String baseUrl, String token) {
+  final String cleanedUrl = normalizeRemoteSyncUrl(baseUrl);
+  final String cleanedToken = token.trim();
+  if (cleanedUrl.isEmpty || cleanedToken.isEmpty) return null;
+  if (!cleanedUrl.startsWith('https://') && !cleanedUrl.startsWith('http://')) {
+    return null;
+  }
+  final String payload = jsonEncode({
+    'v': 1,
+    'u': cleanedUrl,
+    't': cleanedToken,
+  });
+  return base64Url.encode(utf8.encode(payload)).replaceAll('=', '');
+}
+
+String? buildRemoteSyncPairingUrl({
+  String? baseUrl,
+  String? token,
+}) {
+  final String? encoded = encodeRemoteSyncPairing(
+    baseUrl ?? getRemoteSyncUrl(),
+    token ?? getRemoteSyncToken(),
+  );
+  if (encoded == null) return null;
+  if (!kIsWeb) return null;
+  final Uri base = Uri.base;
+  if (!base.hasScheme ||
+      (base.scheme != 'http' && base.scheme != 'https') ||
+      base.host.isEmpty) {
+    return null;
+  }
+  final String path = base.path.isEmpty ? '/' : base.path;
+  return '${base.origin}$path#sync=$encoded';
+}
+
+bool _fragmentContainsSyncParam(String fragment) {
+  String cleaned = fragment;
+  if (cleaned.startsWith('/')) cleaned = cleaned.substring(1);
+  if (cleaned.isEmpty) return false;
+  for (final String part in cleaned.split('&')) {
+    if (part.startsWith('sync=')) return true;
+  }
+  return false;
+}
+
+RemoteSyncPairingConfig? parseRemoteSyncPairingFromUri(Uri uri) {
+  try {
+    String fragment = uri.fragment;
+    if (fragment.startsWith('/')) fragment = fragment.substring(1);
+    if (fragment.isEmpty) return null;
+
+    String? encoded;
+    for (final String part in fragment.split('&')) {
+      if (part.startsWith('sync=')) {
+        encoded = part.substring(5).trim();
+        break;
+      }
+    }
+    if (encoded == null || encoded.isEmpty) return null;
+
+    final int remainder = encoded.length % 4;
+    final String padded =
+        remainder == 0 ? encoded : encoded + ('=' * (4 - remainder));
+    final String jsonStr = utf8.decode(base64Url.decode(padded));
+    final dynamic decoded = jsonDecode(jsonStr);
+    if (decoded is! Map) return null;
+
+    final dynamic version = decoded['v'];
+    if (version != null && version != 1) return null;
+
+    final String url = normalizeRemoteSyncUrl((decoded['u'] ?? '').toString());
+    final String token = (decoded['t'] ?? '').toString().trim();
+    final Uri? parsedUrl = Uri.tryParse(url);
+    if (parsedUrl == null ||
+        (parsedUrl.scheme != 'https' && parsedUrl.scheme != 'http') ||
+        parsedUrl.host.isEmpty) {
+      return null;
+    }
+    if (token.isEmpty) return null;
+
+    return RemoteSyncPairingConfig(url: url, token: token);
+  } catch (_) {
+    return null;
+  }
+}
+
+void captureRemoteSyncPairingFromBrowserUrl() {
+  if (!kIsWeb) return;
+  try {
+    final Uri? uri = Uri.tryParse(html.window.location.href);
+    if (uri == null || !_fragmentContainsSyncParam(uri.fragment)) return;
+
+    final RemoteSyncPairingConfig? parsed = parseRemoteSyncPairingFromUri(uri);
+    if (parsed != null) {
+      pendingRemoteSyncPairing = parsed;
+    }
+
+    if (uri.hasScheme &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty) {
+      final String cleanUrl =
+          '${uri.origin}${uri.path}${uri.hasQuery ? '?${uri.query}' : ''}';
+      html.window.history.replaceState(null, '', cleanUrl);
+    }
+  } catch (_) {
+    // Ignore restricted browser history contexts.
+  }
 }

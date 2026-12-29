@@ -54,6 +54,7 @@ import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/outlinedButtonStacked.dart';
 import 'package:budget/widgets/ratingPopup.dart';
+import 'package:budget/widgets/remoteSyncPairing.dart';
 import 'package:budget/widgets/selectAmount.dart';
 import 'package:budget/widgets/selectChips.dart';
 import 'package:budget/widgets/selectedTransactionsAppBar.dart';
@@ -442,7 +443,9 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
       }
 
       // Do this after cloud functions attempt (i.e. if user is not signed in we can show it)
-      if (isRatingPopupShown == false && isChangelogShown == false) {
+      if (isRatingPopupShown == false &&
+          isChangelogShown == false &&
+          pendingRemoteSyncPairing == null) {
         openBackupReminderPopupCheck(context);
       }
 
@@ -462,6 +465,10 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
       entireAppLoaded = true;
 
       print("Entire app loaded");
+
+      if (pendingRemoteSyncPairing != null && context.mounted) {
+        await maybePromptPendingRemoteSyncPairing(context);
+      }
 
       database.watchAllForAutoSync().listen((event) {
         // Must be logged in to perform an automatic sync - googleUser != null

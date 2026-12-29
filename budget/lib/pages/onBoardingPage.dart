@@ -4,6 +4,7 @@ import 'package:budget/database/tables.dart';
 import 'package:budget/pages/addBudgetPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/languageMap.dart';
+import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/button.dart';
@@ -14,6 +15,7 @@ import 'package:budget/widgets/moreIcons.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/openPopup.dart';
+import 'package:budget/widgets/remoteSyncPairing.dart';
 import 'package:budget/widgets/settingsContainers.dart';
 import 'package:budget/widgets/textWidgets.dart';
 import 'package:budget/widgets/viewAllTransactionsButton.dart';
@@ -160,6 +162,14 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
       // Run here too, so user has a wallet when creating first budget
       // We need to run this after the UI is loaded - after translations are loaded
       await initializeDefaultDatabase();
+      if (!widget.popNavigationWhenDone &&
+          pendingRemoteSyncPairing != null &&
+          mounted) {
+        await maybePromptPendingRemoteSyncPairing(
+          context,
+          completeOnboarding: true,
+        );
+      }
     });
   }
 

@@ -18,6 +18,7 @@ import 'package:budget/widgets/moreIcons.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
+import 'package:budget/widgets/remoteSyncPairing.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/settingsContainers.dart';
@@ -278,6 +279,13 @@ class AccountsPageState extends State<AccountsPage> {
             Button(
               label: "Server Settings",
               onTap: _openCustomSyncDialog,
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 17, vertical: 12),
+              fontSize: 15,
+            ),
+            Button(
+              label: "Pair Device (QR)",
+              onTap: () => showRemoteSyncPairingQrDialog(context),
               padding: EdgeInsetsDirectional.symmetric(
                   horizontal: 17, vertical: 12),
               fontSize: 15,

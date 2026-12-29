@@ -46,3 +46,9 @@ In Cashew, update only **Server URL** under *Login / Backup → Server Settings*
 1. Open the isolated `dev` preview URL.
 2. Optionally restore a `.sqlite` backup exported from production.
 3. Navigate to **Login / Backup → `Custom Sync Server (No Google)`**, enter **Server URL** and **Bearer Token**, then tap **`Save & Sync`**.
+
+### Pair Additional Devices via QR Code (No Camera Permission Needed)
+1. On an already-connected device, open **Login / Backup** and tap **`Pair Device (QR)`**.
+2. Scan the QR code with the new phone's **native Camera app** (or tap **`Copy Link`** and send it privately).
+3. The link uses a URL hash fragment (`#sync=<base64url>`), so credentials are **never** sent to the web server or logged.
+4. On load, Cashew strips the fragment from the address bar immediately and prompts once for **`Connect & Sync`** (works both before and after onboarding).
