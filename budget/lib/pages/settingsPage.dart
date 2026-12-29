@@ -423,134 +423,659 @@ class SettingsPageFrameworkState extends State<SettingsPageFramework> {
   }
 }
 
-class SettingsPageContent extends StatelessWidget {
+class SettingsPageContent extends StatefulWidget {
   const SettingsPageContent({super.key});
 
   @override
+  State<SettingsPageContent> createState() => _SettingsPageContentState();
+}
+
+class _SettingsPageContentState extends State<SettingsPageContent> {
+  final TextEditingController _searchController = TextEditingController();
+  final Map<String, bool> _expandedSections = {
+    "manage-data": true,
+  };
+  String _searchQuery = "";
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(String text, String normalizedQuery) {
+    if (normalizedQuery.isEmpty) return true;
+    return text.toLowerCase().contains(normalizedQuery);
+  }
+
+  void _toggleSection(String id, bool currentlyExpanded) {
+    setState(() {
+      _expandedSections[id] = !currentlyExpanded;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SettingsHeader(title: "theme".tr()),
-        ThemeSettingsDropdown(),
+    final bool outlined = appStateSettings["outlinedIcons"] == true;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color cardSurface = getColor(context, "lightDarkAccent");
+    final Color borderColor = getColor(context, "dividerColor");
+    final Color searchFill =
+        isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9);
+    final String normalizedQuery = _searchQuery.trim().toLowerCase();
+    final bool isSearching = normalizedQuery.isNotEmpty;
 
-        // EnterName(),
-        SettingsHeader(title: "preferences".tr()),
-
-        SettingsContainerOpenPage(
-          openPage: EditHomePage(),
-          title: "edit-home-page".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.home_outlined
-              : Icons.home_rounded,
-        ),
-
-        notificationsGlobalEnabled && getIsFullScreen(context) == false
-            ? SettingsContainerOpenPage(
+    final List<_SettingsSectionData> sections = [
+      _SettingsSectionData(
+        id: "manage-data",
+        title: "Manage Data",
+        subtitle:
+            "${navBarIconsData["accountDetails"]!.label.tr()}, ${navBarIconsData["categoriesDetails"]!.label.tr()}, ${navBarIconsData["budgetDetails"]!.label.tr()}",
+        icon: outlined ? Icons.folder_outlined : Icons.folder_rounded,
+        initiallyExpanded: true,
+        entries: [
+          _SettingsEntry(
+            keywords:
+                "account details wallets edit accounts szamla számla számlák pénztárca",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: EditWalletsPage(),
+              title: navBarIconsData["accountDetails"]!.labelLong.tr(),
+              icon: navBarIconsData["accountDetails"]!.iconData,
+            ),
+          ),
+          _SettingsEntry(
+            keywords:
+                "category categories details subcategory edit kategoria kategória kategóriák alkategória ikon szín",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: EditCategoriesPage(),
+              title: navBarIconsData["categoriesDetails"]!.labelLong.tr(),
+              icon: navBarIconsData["categoriesDetails"]!.iconData,
+            ),
+          ),
+          _SettingsEntry(
+            keywords: "budget budgets details edit koltsegvetes költségvetés",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: EditBudgetPage(),
+              title: navBarIconsData["budgetDetails"]!.labelLong.tr(),
+              icon: navBarIconsData["budgetDetails"]!.iconData,
+              iconScale: navBarIconsData["budgetDetails"]!.iconScale,
+            ),
+          ),
+          _SettingsEntry(
+            keywords: "goal goals objectives details edit cel cél célok",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: EditObjectivesPage(objectiveType: ObjectiveType.goal),
+              title: navBarIconsData["goalsDetails"]!.labelLong.tr(),
+              icon: navBarIconsData["goalsDetails"]!.iconData,
+            ),
+          ),
+          _SettingsEntry(
+            keywords:
+                "title titles associated details edit auto cim cím címek",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: EditAssociatedTitlesPage(),
+              title: navBarIconsData["titlesDetails"]!.labelLong.tr(),
+              icon: navBarIconsData["titlesDetails"]!.iconData,
+            ),
+          ),
+        ],
+      ),
+      _SettingsSectionData(
+        id: "theme-display",
+        title: "${"theme".tr()} & ${"style".tr()}",
+        subtitle:
+            "${"theme-mode".tr()}, ${"icon-style".tr()}, ${"font".tr().capitalizeFirst}",
+        icon: outlined ? Icons.palette_outlined : Icons.palette_rounded,
+        entries: [
+          _SettingsEntry(
+            keywords:
+                "theme mode dark light system tema téma világos sötét rendszer",
+            widget: ThemeSettingsDropdown(),
+          ),
+          _SettingsEntry(
+            keywords: "icon style outlined rounded ikon stílus",
+            widget: OutlinedIconsSetting(),
+          ),
+          _SettingsEntry(
+            keywords: "font typography betutipus betűtípus",
+            widget: FontPickerSetting(),
+          ),
+          _SettingsEntry(
+            keywords: "app animations minimal motion animacio animáció",
+            widget: AppAnimationSetting(),
+          ),
+          _SettingsEntry(
+            keywords: "number animation count up szam animacio szám animáció",
+            widget: CountingNumberAnimationSetting(),
+          ),
+          _SettingsEntry(
+            keywords:
+                "increase text contrast accessibility kontraszt szöveg olvashatóság",
+            widget: IncreaseTextContrastSetting(),
+          ),
+        ],
+      ),
+      _SettingsSectionData(
+        id: "preferences",
+        title: "preferences".tr(),
+        subtitle:
+            "${"edit-home-page".tr()}, ${"language".tr()}",
+        icon: outlined ? Icons.tune_outlined : Icons.tune_rounded,
+        entries: [
+          _SettingsEntry(
+            keywords:
+                "edit home page layout widgets dashboard kezdolap kezdőlap főoldal",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: EditHomePage(),
+              title: "edit-home-page".tr(),
+              icon: outlined ? Icons.home_outlined : Icons.home_rounded,
+            ),
+          ),
+          _SettingsEntry(
+            keywords: "language locale translation nyelv magyar english",
+            widget: SettingsContainer(
+              title: "language".tr(),
+              icon: outlined ? Icons.language_outlined : Icons.language_rounded,
+              afterWidget: Tappable(
+                color: Theme.of(context).colorScheme.secondaryContainer,
+                borderRadius: 10,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 16, vertical: 10),
+                  child: TextFont(
+                    text: languageDisplayFilter(
+                        appStateSettings["locale"].toString()),
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              onTap: () {
+                openLanguagePicker(context);
+              },
+            ),
+          ),
+          if (notificationsGlobalEnabled && getIsFullScreen(context) == false)
+            _SettingsEntry(
+              keywords: "notifications reminders alerts ertesites értesítés",
+              widget: SettingsContainerOpenPage(
+                backgroundColor: cardSurface,
                 openPage: NotificationsPage(),
                 title: "notifications".tr(),
-                icon: appStateSettings["outlinedIcons"]
+                icon: outlined
                     ? Icons.notifications_outlined
                     : Icons.notifications_rounded,
-              )
-            : SizedBox.shrink(),
+              ),
+            ),
+          if (authAvailable || appStateSettings["requireAuth"] == true)
+            _SettingsEntry(
+              keywords: "biometric lock face id touch id auth security zárolás",
+              widget: BiometricsSettingToggle(),
+            ),
+        ],
+      ),
+      _SettingsSectionData(
+        id: "transactions",
+        title: "transactions".tr(),
+        subtitle: "auto-mark, spending summary, transfer tab",
+        icon:
+            outlined ? Icons.receipt_long_outlined : Icons.receipt_long_rounded,
+        entries: [
+          _SettingsEntry(
+            keywords:
+                "transactions auto mark paid recurring upcoming overdue monthly spending summary net total balance transfer tab tranzakcio tranzakció ismétlődő átutalás",
+            widget: TransactionsSettings(),
+          ),
+        ],
+      ),
+      _SettingsSectionData(
+        id: "accounts-budgets",
+        title:
+            "${"accounts".tr()}, ${"budgets".tr()} & ${"goals".tr()}",
+        subtitle:
+            "${"primary-currency".tr().capitalizeFirst}, exchange rates, titles",
+        icon: outlined
+            ? Icons.account_balance_wallet_outlined
+            : Icons.account_balance_wallet_rounded,
+        entries: [
+          _SettingsEntry(
+            keywords:
+                "primary currency default exchange penznem pénznem valuta",
+            widget: PrimaryCurrencySetting(),
+          ),
+          _SettingsEntry(
+            keywords:
+                "wallets accounts label currency exchange rate szamla számla árfolyam deviza",
+            widget: WalletsSettings(backgroundColor: cardSurface),
+          ),
+          _SettingsEntry(
+            keywords:
+                "budget total spent remaining koltsegvetes költségvetés keret",
+            widget: BudgetSettings(),
+          ),
+          _SettingsEntry(
+            keywords: "goal objective total spent remaining cel cél célok",
+            widget: ObjectiveSettings(),
+          ),
+          _SettingsEntry(
+            keywords: "titles auto ask category cim cím társított",
+            widget: TitlesSettings(),
+          ),
+        ],
+      ),
+      _SettingsSectionData(
+        id: "formatting",
+        title: "formatting".tr(),
+        subtitle:
+            "${"number-format".tr()}, ${"clock-format".tr()}, ${"first-weekday".tr()}",
+        icon: outlined ? Icons.text_fields_outlined : Icons.text_fields_rounded,
+        entries: [
+          _SettingsEntry(
+            keywords:
+                "number format decimal delimiter symbol short compact szamformatum számformátum tizedes",
+            widget: NumberFormattingSetting(),
+          ),
+          _SettingsEntry(
+            keywords: "percentage precision decimals szazalek százalék",
+            widget: PercentagePrecisionSetting(),
+          ),
+          _SettingsEntry(
+            keywords: "clock time 24 hour 12 hour ora óra időformátum",
+            widget: Time24HourFormatSetting(),
+          ),
+          _SettingsEntry(
+            keywords:
+                "first weekday day of week monday sunday het napja hét első napja",
+            widget: FirstDayOfWeekSetting(updateHomePage: true),
+          ),
+          _SettingsEntry(
+            keywords:
+                "number pad format dialpad keypad extra zeros haptic billentyuzet billentyűzet számbillentyűzet",
+            widget: NumberPadFormatSetting(),
+          ),
+        ],
+      ),
+      _SettingsSectionData(
+        id: "tools",
+        title: "tools-and-extras".tr(),
+        subtitle:
+            "${"bill-splitter".tr()}, ${"transaction-activity-log".tr()}",
+        icon: outlined ? Icons.build_outlined : Icons.build_rounded,
+        entries: [
+          if (appStateSettings["emailScanning"] == true)
+            _SettingsEntry(
+              keywords: "auto email transactions scan",
+              widget: SettingsContainerOpenPage(
+                backgroundColor: cardSurface,
+                openPage: AutoTransactionsPageEmail(),
+                title: "auto-email-transactions".tr(),
+                icon: outlined
+                    ? Icons.mark_email_unread_outlined
+                    : Icons.mark_email_unread_rounded,
+              ),
+            ),
+          if (appStateSettings["notificationScanningDebug"] == true &&
+              getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid)
+            _SettingsEntry(
+              keywords: "notification transactions scan android",
+              widget: SettingsContainerOpenPage(
+                backgroundColor: cardSurface,
+                title: "Notification Transactions",
+                openPage: AutoTransactionsPageNotifications(),
+                icon: outlined
+                    ? Icons.edit_notifications_outlined
+                    : Icons.edit_notifications_rounded,
+              ),
+            ),
+          _SettingsEntry(
+            keywords: "bill splitter split szamlaosztas számlaosztás",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: BillSplitter(),
+              title: "bill-splitter".tr(),
+              icon: outlined ? Icons.summarize_outlined : Icons.summarize_rounded,
+            ),
+          ),
+          _SettingsEntry(
+            keywords:
+                "transaction activity log history naplo napló előzmények",
+            widget: SettingsContainerOpenPage(
+              backgroundColor: cardSurface,
+              openPage: ActivityPage(),
+              title: "transaction-activity-log".tr(),
+              icon: outlined ? Icons.ballot_outlined : Icons.ballot_rounded,
+            ),
+          ),
+        ],
+      ),
+      _SettingsSectionData(
+        id: "import-export-backups",
+        title: "${"import-and-export".tr()} & ${"backups".tr()}",
+        subtitle: "CSV, database backup, Sync & Backup",
+        icon: outlined
+            ? Icons.import_export_outlined
+            : Icons.import_export_rounded,
+        entries: [
+          _SettingsEntry(
+            keywords: "export csv spreadsheet download exportálás",
+            widget: ExportCSV(),
+          ),
+          _SettingsEntry(
+            keywords: "import csv template google sheet upload importálás",
+            widget: ImportCSV(),
+          ),
+          _SettingsEntry(
+            keywords:
+                "export database sqlite sql backup data file biztonsági mentés mentés",
+            widget: ExportDB(),
+          ),
+          _SettingsEntry(
+            keywords:
+                "import restore database sqlite sql data file visszaállítás",
+            widget: ImportDB(),
+          ),
+          _SettingsEntry(
+            keywords:
+                "sync backup qr code cloudflare server custom token profiles szinkronizálás profil",
+            widget: GoogleAccountLoginButton(
+              isOutlinedButton: false,
+              forceButtonName: "Sync & Backup",
+            ),
+          ),
+        ],
+      ),
+    ];
 
-        BiometricsSettingToggle(),
+    final List<Widget> renderedSections = [];
+    for (final section in sections) {
+      final bool headerMatches = isSearching &&
+          (_matchesQuery(section.title, normalizedQuery) ||
+              _matchesQuery(section.subtitle, normalizedQuery) ||
+              _matchesQuery(section.id, normalizedQuery));
 
-        SettingsContainer(
-          title: "language".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.language_outlined
-              : Icons.language_rounded,
-          afterWidget: Tappable(
-            color: Theme.of(context).colorScheme.secondaryContainer,
-            borderRadius: 10,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: 16, vertical: 10),
-              child: TextFont(
-                text: languageDisplayFilter(
-                    appStateSettings["locale"].toString()),
-                fontSize: 14,
+      final List<Widget> matchingWidgets = [];
+      for (final entry in section.entries) {
+        if (!isSearching ||
+            headerMatches ||
+            _matchesQuery(entry.keywords, normalizedQuery)) {
+          matchingWidgets.add(entry.widget);
+        }
+      }
+
+      if (matchingWidgets.isEmpty) continue;
+
+      final bool isExpanded = isSearching
+          ? true
+          : (_expandedSections[section.id] ?? section.initiallyExpanded);
+
+      renderedSections.add(
+        _SettingsAccordionCard(
+          key: ValueKey("settings-section-${section.id}"),
+          title: section.title,
+          subtitle: section.subtitle,
+          icon: section.icon,
+          isExpanded: isExpanded,
+          cardSurface: cardSurface,
+          borderColor: borderColor,
+          onToggle: () => _toggleSection(section.id, isExpanded),
+          children: matchingWidgets,
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 8),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(bottom: 12),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) {
+                setState(() {
+                  _searchQuery = value;
+                });
+              },
+              style: TextStyle(
+                fontSize: 15,
+                color: getColor(context, "black"),
+              ),
+              decoration: InputDecoration(
+                hintText: "search".tr(),
+                hintStyle: TextStyle(
+                  color: getColor(context, "textLight"),
+                  fontSize: 14.5,
+                ),
+                prefixIcon: Icon(
+                  outlined ? Icons.search_outlined : Icons.search_rounded,
+                  color: getColor(context, "textLight"),
+                  size: 20,
+                ),
+                suffixIcon: isSearching
+                    ? IconButton(
+                        icon: Icon(
+                          outlined ? Icons.close_outlined : Icons.close_rounded,
+                          color: getColor(context, "textLight"),
+                          size: 19,
+                        ),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = "";
+                          });
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: searchFill,
+                contentPadding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: borderColor, width: 1),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: borderColor, width: 1),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.primary,
+                    width: 1.5,
+                  ),
+                ),
               ),
             ),
           ),
-          onTap: () {
-            openLanguagePicker(context);
-          },
+          if (renderedSections.isEmpty)
+            Container(
+              padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: 20, vertical: 28),
+              decoration: BoxDecoration(
+                color: cardSurface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderColor, width: 1),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    outlined
+                        ? Icons.search_off_outlined
+                        : Icons.search_off_rounded,
+                    size: 32,
+                    color: getColor(context, "textLight"),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFont(
+                    text: "No matching settings for \"${_searchQuery.trim()}\"",
+                    fontSize: 14,
+                    textColor: getColor(context, "textLight"),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            )
+          else
+            ...renderedSections,
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsEntry {
+  const _SettingsEntry({
+    required this.keywords,
+    required this.widget,
+  });
+
+  final String keywords;
+  final Widget widget;
+}
+
+class _SettingsSectionData {
+  const _SettingsSectionData({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.entries,
+    this.initiallyExpanded = false,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<_SettingsEntry> entries;
+  final bool initiallyExpanded;
+}
+
+class _SettingsAccordionCard extends StatelessWidget {
+  const _SettingsAccordionCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.isExpanded,
+    required this.cardSurface,
+    required this.borderColor,
+    required this.onToggle,
+    required this.children,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool isExpanded;
+  final Color cardSurface;
+  final Color borderColor;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsetsDirectional.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Tappable(
+              color: Colors.transparent,
+              onTap: onToggle,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 14, vertical: 13),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: getColor(context, "canvasContainer"),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.secondary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TextFont(
+                            text: title,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.bold,
+                            maxLines: 1,
+                          ),
+                          const SizedBox(height: 2),
+                          TextFont(
+                            text: subtitle,
+                            fontSize: 12.5,
+                            textColor: getColor(context, "textLight"),
+                            maxLines: 1,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AnimatedRotation(
+                      turns: isExpanded ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 180),
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 24,
+                        color: getColor(context, "textLight"),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedExpanded(
+              expand: isExpanded,
+              duration: const Duration(milliseconds: 220),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: borderColor,
+                  ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 4, bottom: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-
-        SettingsContainerOpenPage(
-          openPage: MoreOptionsPagePreferences(),
-          title: "more-options".tr(),
-          description: "more-options-description".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.app_registration_outlined
-              : Icons.app_registration_rounded,
-        ),
-
-        SettingsHeader(title: "tools-and-extras".tr()),
-        // SettingsContainerOpenPage(
-        //   openPage: AutoTransactionsPage(),
-        //   title: "Auto Transactions",
-        //   icon: appStateSettings["outlinedIcons"] ? Icons.auto_fix_high_outlined : Icons.auto_fix_high_rounded,
-        // ),
-
-        appStateSettings["emailScanning"]
-            ? SettingsContainerOpenPage(
-                openPage: AutoTransactionsPageEmail(),
-                title: "auto-email-transactions".tr(),
-                icon: appStateSettings["outlinedIcons"]
-                    ? Icons.mark_email_unread_outlined
-                    : Icons.mark_email_unread_rounded,
-              )
-            : SizedBox.shrink(),
-
-        appStateSettings["notificationScanningDebug"] &&
-                getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid
-            ? SettingsContainerOpenPage(
-                title: "Notification Transactions",
-                openPage: AutoTransactionsPageNotifications(),
-                icon: appStateSettings["outlinedIcons"]
-                    ? Icons.edit_notifications_outlined
-                    : Icons.edit_notifications_rounded,
-              )
-            : SizedBox.shrink(),
-
-        SettingsContainerOpenPage(
-          openPage: BillSplitter(),
-          title: "bill-splitter".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.summarize_outlined
-              : Icons.summarize_rounded,
-        ),
-
-        SettingsContainerOpenPage(
-          openPage: ActivityPage(),
-          title: "transaction-activity-log".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.ballot_outlined
-              : Icons.ballot_rounded,
-        ),
-
-        SettingsHeader(title: "import-and-export".tr()),
-
-        ExportCSV(),
-
-        ImportCSV(),
-
-        SettingsHeader(title: "backups".tr()),
-
-        ExportDB(),
-
-        ImportDB(),
-
-        GoogleAccountLoginButton(
-          isOutlinedButton: false,
-          forceButtonName: "Sync & Backup",
-        ),
-      ],
+      ),
     );
   }
 }
@@ -605,47 +1130,6 @@ class _ThemeSettingsDropdownState extends State<ThemeSettingsDropdown> {
       getLabel: (item) {
         return item.tr();
       },
-    );
-  }
-}
-
-class MoreOptionsPagePreferences extends StatelessWidget {
-  const MoreOptionsPagePreferences({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return PageFramework(
-      title: "more".tr(),
-      dragDownToDismiss: true,
-      horizontalPaddingConstrained: true,
-      listWidgets: [
-        SettingsHeader(title: "style".tr()),
-        HeaderHeightSetting(),
-        OutlinedIconsSetting(),
-        FontPickerSetting(),
-        AppAnimationSetting(),
-        CountingNumberAnimationSetting(),
-        IncreaseTextContrastSetting(),
-        SettingsHeader(title: "transactions".tr()),
-        TransactionsSettings(),
-        SettingsHeader(title: "accounts".tr()),
-        WalletsSettings(),
-        PrimaryCurrencySetting(),
-        SettingsHeader(title: "budgets".tr()),
-        BudgetSettings(),
-        SettingsHeader(title: "goals".tr()),
-        ObjectiveSettings(),
-        SettingsHeader(title: "titles".tr()),
-        TitlesSettings(),
-        SettingsHeader(title: "widgets".tr()),
-        WidgetSettings(),
-        SettingsHeader(title: "formatting".tr()),
-        NumberFormattingSetting(),
-        PercentagePrecisionSetting(),
-        Time24HourFormatSetting(),
-        FirstDayOfWeekSetting(updateHomePage: true),
-        NumberPadFormatSetting(),
-      ],
     );
   }
 }
@@ -821,46 +1305,6 @@ class _BiometricsSettingToggleState extends State<BiometricsSettingToggle> {
               )
             : SizedBox.shrink(),
       ],
-    );
-  }
-}
-
-class HeaderHeightSetting extends StatelessWidget {
-  const HeaderHeightSetting({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedExpanded(
-      // Indicates if it is enabled by default per device height
-      expand: MediaQuery.sizeOf(context).height > MIN_HEIGHT_FOR_HEADER &&
-          getPlatform() != PlatformOS.isIOS,
-      child: SettingsContainerDropdown(
-        title: "header-height".tr(),
-        icon: appStateSettings["outlinedIcons"]
-            ? Icons.subtitles_outlined
-            : Icons.subtitles_rounded,
-        initial: appStateSettings["forceSmallHeader"].toString(),
-        items: ["true", "false"],
-        onChanged: (value) async {
-          bool boolValue = false;
-          if (value == "true") {
-            boolValue = true;
-          } else if (value == "false") {
-            boolValue = false;
-          }
-          await updateSettings(
-            "forceSmallHeader",
-            boolValue,
-            updateGlobalState: false,
-            setStateAllPageFrameworks: true,
-            pagesNeedingRefresh: [0],
-          );
-        },
-        getLabel: (item) {
-          if (item == "true") return "short".tr();
-          if (item == "false") return "tall".tr();
-        },
-      ),
     );
   }
 }

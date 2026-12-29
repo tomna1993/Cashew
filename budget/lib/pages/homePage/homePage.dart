@@ -293,40 +293,27 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         color: Theme.of(context).colorScheme.background),
 
                     showWelcomeBanner
-                        ? ConstrainedBox(
-                            constraints: BoxConstraints(
-                                minHeight: getExpandedHeaderHeight(
-                                        context, null,
-                                        isHomePageSpace: true) /
-                                    1.34),
-                            child: Container(
-                              // Subtract one (1) here because of the thickness of the wiper above
-                              alignment: AlignmentDirectional.bottomStart,
-                              padding: EdgeInsetsDirectional.only(
-                                  start: 9,
-                                  bottom: enableDoubleColumn(context) ? 10 : 17,
-                                  end: 9),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  HomePageUsername(
-                                    animationControllerHeader:
-                                        _animationControllerHeader,
-                                    animationControllerHeader2:
-                                        _animationControllerHeader2,
-                                    showUsername: showUsername,
-                                    showGreeting: showGreeting,
-                                    enterNameBottomSheet: enterNameBottomSheet,
-                                    username:
-                                        appStateSettings["username"] ?? "",
-                                  ),
-                                ],
-                              ),
+                        ? Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                                start: 9, bottom: 8, end: 9, top: 0),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                HomePageUsername(
+                                  animationControllerHeader:
+                                      _animationControllerHeader,
+                                  animationControllerHeader2:
+                                      _animationControllerHeader2,
+                                  showUsername: showUsername,
+                                  showGreeting: showGreeting,
+                                  enterNameBottomSheet: enterNameBottomSheet,
+                                  username: appStateSettings["username"] ?? "",
+                                ),
+                              ],
                             ),
                           )
-                        : SizedBox(height: 5),
+                        : SizedBox(height: 2),
                     // Not full screen
                     if (enableDoubleColumn(context) != true) ...[
                       KeepAliveClientMixin(child: HomePageRatingBox()),

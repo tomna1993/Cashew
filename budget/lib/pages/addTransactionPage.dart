@@ -1449,18 +1449,19 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                                 )
                               : null,
                           getCustomBorderColor: (TransactionWallet item) {
-                            return dynamicPastel(
-                              context,
-                              lightenPastel(
-                                HexColor(
-                                  item.colour,
-                                  defaultColor:
-                                      Theme.of(context).colorScheme.primary,
-                                ),
-                                amount: 0.3,
-                              ),
-                              amount: 0.4,
-                            );
+                            final bool isWalletSelected =
+                                getSelectedWallet(listen: false)?.walletPk ==
+                                    item.walletPk;
+                            if (isWalletSelected) {
+                              return Theme.of(context).brightness ==
+                                      Brightness.light
+                                  ? const Color(0xFF0F172A)
+                                  : const Color(0xFFF8FAFC);
+                            }
+                            return Theme.of(context).brightness ==
+                                    Brightness.light
+                                ? const Color(0xFFE2E8F0)
+                                : const Color(0xFF334155);
                           },
                           getLabel: (TransactionWallet wallet) {
                             return getWalletStringName(
@@ -1732,11 +1733,39 @@ class _AddTransactionPageState extends State<AddTransactionPage>
     bool enableBalanceTransferTab = widget.transaction == null &&
         Provider.of<AllWallets>(context).indexedByPk.keys.length > 1;
 
+    final bool isHeaderDark = Theme.of(context).brightness == Brightness.dark;
+    final Color headerSurface =
+        isHeaderDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
+    final Color activeTabColor = selectedIncome
+        ? (isHeaderDark ? const Color(0xFF143524) : const Color(0xFFDCFCE7))
+        : (isHeaderDark ? const Color(0xFF451A1A) : const Color(0xFFFEE2E2));
+    final Color inactiveTabColor =
+        isHeaderDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9);
+    final Color inactiveTabLabelColor =
+        isHeaderDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
     Widget transactionAmountAndCategoryHeader = AnimatedContainer(
       curve: Curves.easeInOut,
-      duration: Duration(milliseconds: 300),
-      color: categoryColor,
-      child: Column(
+      duration: Duration(milliseconds: 250),
+      decoration: BoxDecoration(
+        color: headerSurface,
+        border: Border.all(
+          color: selectedCategory != null
+              ? categoryColor.withOpacity(0.55)
+              : (isHeaderDark
+                  ? const Color(0xFF334155)
+                  : const Color(0xFFE2E8F0)),
+          width: 1.5,
+        ),
+        borderRadius: enableDoubleColumn(context)
+            ? BorderRadius.circular(15)
+            : BorderRadius.zero,
+      ),
+      child: ClipRRect(
+        borderRadius: enableDoubleColumn(context)
+            ? BorderRadius.circular(13.5)
+            : BorderRadius.zero,
+        child: Column(
         children: [
           GestureDetector(
             onLongPress: () async {
@@ -1761,9 +1790,9 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                       onTabChanged: setSelectedIncome,
                       initialTabIsIncome: selectedIncome,
                       syncWithInitial: true,
-                      color: categoryColor,
-                      unselectedColor: Colors.black.withOpacity(0.2),
-                      unselectedLabelColor: Colors.white.withOpacity(0.3),
+                      color: activeTabColor,
+                      unselectedColor: inactiveTabColor,
+                      unselectedLabelColor: inactiveTabLabelColor,
                       incomeLabel: isAddedToLoanObjective
                           ? "collected".tr()
                           : selectedType == TransactionSpecialType.debt ||
@@ -1776,7 +1805,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                               selectedType == TransactionSpecialType.debt ||
                               selectedType == TransactionSpecialType.credit
                           ? getColor(context, "unPaidOverdue")
-                          : null,
+                          : getColor(context, "incomeAmount"),
                       expenseLabel: isAddedToLoanObjective
                           ? "paid".tr()
                           : selectedType == TransactionSpecialType.debt ||
@@ -1789,7 +1818,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                               selectedType == TransactionSpecialType.debt ||
                               selectedType == TransactionSpecialType.credit
                           ? getColor(context, "unPaidUpcoming")
-                          : null,
+                          : getColor(context, "expenseAmount"),
                     ),
                   ),
                   if (appStateSettings["showTransactionsBalanceTransferTab"] ==
@@ -1801,7 +1830,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                         children: [
                           Expanded(
                             child: Tappable(
-                              color: Colors.black.withOpacity(0.2),
+                              color: inactiveTabColor,
                               onTap: () async {
                                 openTransferBalancePopup();
                               },
@@ -1824,6 +1853,13 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                 ],
               ),
             ),
+          ),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: isHeaderDark
+                ? const Color(0xFF334155)
+                : const Color(0xFFE2E8F0),
           ),
           Row(
             children: [
@@ -1954,50 +1990,68 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                                 ),
                               ),
                             ),
-                            Provider.of<AllWallets>(context).list.length <= 1 ||
-                                    selectedWalletPk ==
-                                        appStateSettings["selectedWalletPk"] ||
-                                    ((getSelectedWallet(listen: true)
-                                            ?.currency) ==
-                                        Provider.of<AllWallets>(context)
-                                            .indexedByPk[appStateSettings[
-                                                "selectedWalletPk"]]
-                                            ?.currency)
-                                ? AnimatedSizeSwitcher(
-                                    switcherDuration:
-                                        Duration(milliseconds: 350),
-                                    child: Container(
-                                      key: ValueKey(
-                                          selectedCategory?.name ?? ""),
-                                      width: double.infinity,
-                                      child: TextFont(
-                                        textAlign: TextAlign.end,
-                                        fontSize: 18,
-                                        text: selectedCategory?.name ?? "",
-                                        maxLines: 2,
+                            if (Provider.of<AllWallets>(context).list.length >
+                                    1 &&
+                                selectedWalletPk !=
+                                    appStateSettings["selectedWalletPk"] &&
+                                getSelectedWallet(listen: true)?.currency !=
+                                    Provider.of<AllWallets>(context)
+                                        .indexedByPk[appStateSettings[
+                                            "selectedWalletPk"]]
+                                        ?.currency)
+                              TextFont(
+                                textAlign: TextAlign.end,
+                                text: convertToMoney(
+                                  Provider.of<AllWallets>(context),
+                                  (selectedAmount ?? 0) *
+                                      (amountRatioToPrimaryCurrencyGivenPk(
+                                          Provider.of<AllWallets>(context),
+                                          selectedWalletPk)),
+                                ),
+                                fontSize: 13,
+                                textColor: getColor(context, "textLight"),
+                                maxLines: 1,
+                                autoSizeText: true,
+                              ),
+                            SizedBox(height: 4),
+                            AnimatedSizeSwitcher(
+                              switcherDuration: Duration(milliseconds: 250),
+                              child: Row(
+                                key: ValueKey(
+                                  (selectedCategory?.name ?? "") +
+                                      ">" +
+                                      (selectedSubCategory?.name ?? ""),
+                                ),
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                mainAxisSize: MainAxisSize.max,
+                                children: [
+                                  if (selectedCategory != null)
+                                    Container(
+                                      width: 9,
+                                      height: 9,
+                                      margin: const EdgeInsetsDirectional.only(
+                                          end: 6),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: categoryColor,
                                       ),
                                     ),
-                                  )
-                                : AnimatedSwitcher(
-                                    duration: Duration(milliseconds: 350),
-                                    child: Align(
-                                      alignment: AlignmentDirectional.centerEnd,
-                                      child: TextFont(
-                                        textAlign: TextAlign.end,
-                                        text: convertToMoney(
-                                          Provider.of<AllWallets>(context),
-                                          (selectedAmount ?? 0) *
-                                              (amountRatioToPrimaryCurrencyGivenPk(
-                                                  Provider.of<AllWallets>(
-                                                      context),
-                                                  selectedWalletPk)),
-                                        ),
-                                        fontSize: 18,
-                                        maxLines: 1,
-                                        autoSizeText: true,
-                                      ),
+                                  Flexible(
+                                    child: TextFont(
+                                      textAlign: TextAlign.end,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      text: selectedCategory == null
+                                          ? "select-category".tr()
+                                          : selectedSubCategory != null
+                                              ? "${selectedCategory!.name} › ${selectedSubCategory!.name}"
+                                              : selectedCategory!.name,
+                                      maxLines: 2,
                                     ),
                                   ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -2017,6 +2071,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
               padding: const EdgeInsetsDirectional.only(bottom: 6),
             )
         ],
+      ),
       ),
     );
 
@@ -4765,57 +4820,24 @@ class SelectSubcategoryChips extends StatelessWidget {
                           setSelectedSubCategory(category);
                         },
                         getCustomSelectedColor: (TransactionCategory category) {
-                          return dynamicPastel(
-                            context,
-                            lightenPastel(
-                              HexColor(
-                                category.colour,
-                                defaultColor:
-                                    Theme.of(context).colorScheme.primary,
-                              ),
-                              amount: 0.3,
-                            ),
-                            amountDark: 0.55,
-                            amountLight: 0.3,
-                          ).withOpacity(
-                            Theme.of(context).brightness == Brightness.light
-                                ? 0.8
-                                : 1,
-                          );
+                          return Theme.of(context).brightness ==
+                                  Brightness.light
+                              ? const Color(0xFFE2E8F0)
+                              : const Color(0xFF334155);
                         },
                         getCustomBorderColor: (TransactionCategory category) {
-                          if (selectedSubCategoryPk == category.categoryPk)
-                            return lightenPastel(
-                              HexColor(
-                                category.colour,
-                                defaultColor:
-                                    Theme.of(context).colorScheme.primary,
-                              ),
-                              amount: Theme.of(context).brightness ==
-                                      Brightness.light
-                                  ? 0.8
-                                  : 0.4,
-                            ).withOpacity(
-                              Theme.of(context).brightness == Brightness.light
-                                  ? 0.8
-                                  : 0.65,
-                            );
-                          return dynamicPastel(
-                            context,
-                            lightenPastel(
-                              HexColor(
-                                category.colour,
-                                defaultColor:
-                                    Theme.of(context).colorScheme.primary,
-                              ),
-                              amount: 0.3,
-                            ),
-                            amount: 0.4,
-                          ).withOpacity(
-                            Theme.of(context).brightness == Brightness.light
-                                ? 0.5
-                                : 0.7,
-                          );
+                          final bool isSubSelected =
+                              selectedSubCategoryPk == category.categoryPk;
+                          if (isSubSelected) {
+                            return Theme.of(context).brightness ==
+                                    Brightness.light
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFFF8FAFC);
+                          }
+                          return Theme.of(context).brightness ==
+                                  Brightness.light
+                              ? const Color(0xFFCBD5E1)
+                              : const Color(0xFF475569);
                         },
                         getLabel: (TransactionCategory category) {
                           return category.name;

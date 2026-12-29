@@ -176,6 +176,7 @@ class _SelectChipsState<T> extends State<SelectChips<T>> {
                               widget.getCustomBorderColor!(item) != null
                           ? BorderSide(
                               color: widget.getCustomBorderColor!(item)!,
+                              width: selected ? 1.8 : 1.0,
                             )
                           : selected
                               ? BorderSide(
@@ -183,7 +184,7 @@ class _SelectChipsState<T> extends State<SelectChips<T>> {
                                           Brightness.light
                                       ? const Color(0xFF0F172A)
                                       : const Color(0xFFF8FAFC),
-                                  width: 1.4,
+                                  width: 1.8,
                                 )
                               : BorderSide(
                                   color: Theme.of(context).brightness ==

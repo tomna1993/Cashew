@@ -34,10 +34,13 @@ class HomePageWalletSwitcher extends StatelessWidget {
               homePageWidgetDisplay: HomePageWidgetDisplay.WalletSwitcher),
           builder: (context, snapshot) {
             if (snapshot.hasData) {
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+              return Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+                child: Wrap(
+                  spacing: 0,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.start,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     for (WalletWithDetails walletDetails in snapshot.data!)
                       WalletEntry(
@@ -91,8 +94,6 @@ class HomePageWalletSwitcher extends StatelessWidget {
                     ),
                   ],
                 ),
-                clipBehavior: Clip.none,
-                padding: EdgeInsetsDirectional.symmetric(horizontal: 7),
               );
             }
             return Container();

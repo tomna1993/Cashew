@@ -714,7 +714,7 @@ class EditDataButtons extends StatefulWidget {
 }
 
 class _EdiDatatButtonsState extends State<EditDataButtons> {
-  bool showEditDataButtons = false;
+  bool showEditDataButtons = true;
 
   @override
   Widget build(BuildContext context) {
