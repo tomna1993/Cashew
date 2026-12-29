@@ -8,6 +8,7 @@ import 'package:budget/main.dart';
 import 'package:budget/pages/aboutPage.dart';
 import 'package:budget/pages/accountsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/shareBudget.dart';
 import 'package:budget/struct/syncClient.dart';
@@ -676,44 +677,64 @@ class GoogleAccountLoginButtonState extends State<GoogleAccountLoginButton> {
     if (widget.navigationSidebarButton == true) {
       return AnimatedSwitcher(
         duration: Duration(milliseconds: 600),
-        child: googleUser == null
+        child: !isSyncLoggedIn()
             ? getPlatform() == PlatformOS.isIOS
                 ? NavigationSidebarButton(
                     key: ValueKey("login"),
                     label: "backup".tr(),
                     icon: MoreIcons.google_drive,
                     iconScale: 0.87,
-                    onTap: loginWithSync,
+                    onTap: openPage,
                     isSelected: false,
                   )
                 : NavigationSidebarButton(
                     key: ValueKey("login"),
                     label: "login".tr(),
                     icon: MoreIcons.google,
-                    onTap: loginWithSync,
+                    onTap: openPage,
                     isSelected: false,
                   )
-            : getPlatform() == PlatformOS.isIOS
+            : isCustomSyncConfigured() && googleUser == null
                 ? NavigationSidebarButton(
-                    key: ValueKey("user"),
-                    label: "backup".tr(),
-                    icon: MoreIcons.google_drive,
-                    iconScale: 0.87,
+                    key: ValueKey("custom-sync"),
+                    label: "Custom Sync",
+                    icon: appStateSettings["outlinedIcons"]
+                        ? Icons.cloud_sync_outlined
+                        : Icons.cloud_sync_rounded,
                     onTap: openPage,
                     isSelected: widget.isButtonSelected,
                   )
-                : NavigationSidebarButton(
-                    key: ValueKey("user"),
-                    label: googleUser!.displayName ?? "",
-                    icon: widget.forceButtonName == null
-                        ? appStateSettings["outlinedIcons"]
-                            ? Icons.person_outlined
-                            : Icons.person_rounded
-                        : MoreIcons.google_drive,
-                    iconScale: widget.forceButtonName == null ? 1 : 0.87,
-                    onTap: openPage,
-                    isSelected: widget.isButtonSelected,
-                  ),
+                : getPlatform() == PlatformOS.isIOS
+                    ? NavigationSidebarButton(
+                        key: ValueKey("user"),
+                        label: "backup".tr(),
+                        icon: MoreIcons.google_drive,
+                        iconScale: 0.87,
+                        onTap: openPage,
+                        isSelected: widget.isButtonSelected,
+                      )
+                    : NavigationSidebarButton(
+                        key: ValueKey("user"),
+                        label: googleUser!.displayName ?? "",
+                        icon: widget.forceButtonName == null
+                            ? appStateSettings["outlinedIcons"]
+                                ? Icons.person_outlined
+                                : Icons.person_rounded
+                            : MoreIcons.google_drive,
+                        iconScale: widget.forceButtonName == null ? 1 : 0.87,
+                        onTap: openPage,
+                        isSelected: widget.isButtonSelected,
+                      ),
+      );
+    }
+    if (isCustomSyncConfigured() && googleUser == null) {
+      return SettingsContainerOpenPage(
+        openPage: AccountsPage(),
+        title: widget.forceButtonName ?? "Custom Sync",
+        icon: appStateSettings["outlinedIcons"]
+            ? Icons.cloud_sync_outlined
+            : Icons.cloud_sync_rounded,
+        isOutlined: widget.isOutlinedButton,
       );
     }
     return googleUser == null
@@ -721,9 +742,6 @@ class GoogleAccountLoginButtonState extends State<GoogleAccountLoginButton> {
             ? SettingsContainerOpenPage(
                 openPage: AccountsPage(),
                 isOutlined: widget.isOutlinedButton,
-                onTap: (openContainer) {
-                  loginWithSync(onNext: openContainer);
-                },
                 title: widget.forceButtonName ?? "backup".tr(),
                 icon: MoreIcons.google_drive,
                 iconScale: 0.87,
@@ -731,9 +749,6 @@ class GoogleAccountLoginButtonState extends State<GoogleAccountLoginButton> {
             : SettingsContainerOpenPage(
                 openPage: AccountsPage(),
                 isOutlined: widget.isOutlinedButton,
-                onTap: (openContainer) {
-                  loginWithSync(onNext: openContainer);
-                },
                 title: widget.forceButtonName ?? "login".tr(),
                 icon: widget.forceButtonName == null
                     ? MoreIcons.google

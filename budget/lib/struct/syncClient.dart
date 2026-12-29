@@ -5,6 +5,7 @@ import 'package:budget/database/binary_string_conversion.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/navigationFramework.dart';
@@ -76,8 +77,11 @@ Timer? syncTimeoutTimer;
 Debouncer backupDebounce = Debouncer(milliseconds: 5000);
 Future<bool> createSyncBackup(
     {bool changeMadeSync = false,
-    bool changeMadeSyncWaitForDebounce = true}) async {
-  if (appStateSettings["hasSignedIn"] == false) return false;
+    bool changeMadeSyncWaitForDebounce = true,
+    bool skipTimeout = false}) async {
+  if (isSyncLoggedIn() == false) return false;
+  if (!isCustomSyncConfigured() && appStateSettings["hasSignedIn"] == false)
+    return false;
   if (errorSigningInDuringCloud == true) return false;
   if (appStateSettings["backupSync"] == false) return false;
   if (changeMadeSync == true && appStateSettings["syncEveryChange"] == false)
@@ -91,20 +95,39 @@ Future<bool> createSyncBackup(
       createSyncBackup(
           changeMadeSync: true, changeMadeSyncWaitForDebounce: false);
     });
+    if (isCustomSyncConfigured()) return false;
   }
 
   print("Creating sync backup");
   if (changeMadeSync)
     loadingIndeterminateKey.currentState?.setVisibility(true, opacity: 0.4);
-  if (syncTimeoutTimer?.isActive == true) {
+  if (!skipTimeout && syncTimeoutTimer?.isActive == true) {
     // openSnackbar(SnackbarMessage(title: "Please wait..."));
     if (changeMadeSync)
       loadingIndeterminateKey.currentState?.setVisibility(false);
     return false;
   } else {
+    syncTimeoutTimer?.cancel();
     syncTimeoutTimer = Timer(Duration(milliseconds: 5000), () {
-      syncTimeoutTimer!.cancel();
+      syncTimeoutTimer?.cancel();
     });
+  }
+
+  if (isCustomSyncConfigured()) {
+    try {
+      final DBFileInfo currentDBFileInfo = await getCurrentDBFileInfo();
+      final String fileName =
+          getCurrentDeviceSyncBackupFileName(clientIDForSync: clientID);
+      await uploadRemoteSyncFile(fileName, currentDBFileInfo.dbFileBytes);
+      if (changeMadeSync)
+        loadingIndeterminateKey.currentState?.setVisibility(false);
+      return true;
+    } catch (e) {
+      print("Custom remote sync upload failed: " + e.toString());
+      if (changeMadeSync)
+        loadingIndeterminateKey.currentState?.setVisibility(false);
+      return false;
+    }
   }
 
   bool hasSignedIn = false;
@@ -188,6 +211,7 @@ Future<dynamic> cancelAndPreventSyncOperation() async {
 }
 
 Future<bool> runForceSignIn(BuildContext context) async {
+  if (isCustomSyncConfigured()) return true;
   if (appStateSettings["forceAutoLogin"] == false) return false;
   if (appStateSettings["hasSignedIn"] == false) return false;
   return await signInGoogle(
@@ -218,44 +242,68 @@ Future<bool> _syncData(BuildContext context) async {
   // It works on release though.
 
   if (appStateSettings["backupSync"] == false) return false;
-  if (appStateSettings["hasSignedIn"] == false) return false;
+  final bool useCustomSync = isCustomSyncConfigured();
+  if (!useCustomSync && appStateSettings["hasSignedIn"] == false) return false;
   if (errorSigningInDuringCloud == true) return false;
 
   // We only want to prevent this if silent sign in, otherwise we can show the user the google login popup every time on web?
   // Prevent sign-in on web - background sign-in cannot access Google Drive etc.
-  if (kIsWeb &&
+  if (!useCustomSync &&
+      kIsWeb &&
       !entireAppLoaded &&
       appStateSettings["webForceLoginPopupOnLaunch"] != true) return false;
 
   canSyncData = false;
 
-  bool hasSignedIn = false;
-  if (googleUser == null) {
-    hasSignedIn = await signInGoogle(
-      gMailPermissions: false,
-      waitForCompletion: false,
-      silentSignIn: true,
-    );
+  drive.DriveApi? driveApi;
+  List<drive.File>? files;
+
+  if (useCustomSync) {
+    try {
+      await createSyncBackup(skipTimeout: true);
+      final List<RemoteSyncFile> remoteFiles = await listRemoteSyncFiles();
+      files = remoteFiles
+          .map((rf) => drive.File(
+                id: rf.name,
+                name: rf.name,
+                modifiedTime: rf.modifiedTime,
+                size: rf.size.toString(),
+              ))
+          .toList();
+    } catch (e) {
+      print("Custom remote sync failed: " + e.toString());
+      canSyncData = true;
+      rethrow;
+    }
   } else {
-    hasSignedIn = true;
-  }
-  if (hasSignedIn == false) {
-    canSyncData = true;
-    return false;
-  }
+    bool hasSignedIn = false;
+    if (googleUser == null) {
+      hasSignedIn = await signInGoogle(
+        gMailPermissions: false,
+        waitForCompletion: false,
+        silentSignIn: true,
+      );
+    } else {
+      hasSignedIn = true;
+    }
+    if (hasSignedIn == false) {
+      canSyncData = true;
+      return false;
+    }
 
-  final authHeaders = await googleUser!.authHeaders;
-  final authenticateClient = GoogleAuthClient(authHeaders);
-  drive.DriveApi driveApi = drive.DriveApi(authenticateClient);
-  if (driveApi == null) {
-    throw "Failed to login to Google Drive";
+    final authHeaders = await googleUser!.authHeaders;
+    final authenticateClient = GoogleAuthClient(authHeaders);
+    driveApi = drive.DriveApi(authenticateClient);
+    if (driveApi == null) {
+      throw "Failed to login to Google Drive";
+    }
+
+    await createSyncBackup();
+
+    drive.FileList fileList = await driveApi.files.list(
+        spaces: 'appDataFolder', $fields: 'files(id, name, modifiedTime, size)');
+    files = fileList.files;
   }
-
-  await createSyncBackup();
-
-  drive.FileList fileList = await driveApi.files.list(
-      spaces: 'appDataFolder', $fields: 'files(id, name, modifiedTime, size)');
-  List<drive.File>? files = fileList.files;
 
   if (files == null) {
     throw "No backups found.";
@@ -311,10 +359,14 @@ Future<bool> _syncData(BuildContext context) async {
     filesSyncing.add(file);
 
     List<int> dataStore = [];
-    dynamic response = await driveApi.files
-        .get(fileId, downloadOptions: drive.DownloadOptions.fullMedia);
-    await for (var data in response.stream) {
-      dataStore.insertAll(dataStore.length, data);
+    if (useCustomSync) {
+      dataStore = List<int>.from(await downloadRemoteSyncFile(fileId));
+    } else {
+      dynamic response = await driveApi!.files
+          .get(fileId, downloadOptions: drive.DownloadOptions.fullMedia);
+      await for (var data in response.stream) {
+        dataStore.insertAll(dataStore.length, data);
+      }
     }
 
     FinanceDatabase databaseSync;
@@ -499,10 +551,12 @@ Future<bool> _syncData(BuildContext context) async {
           popRoute(context);
         },
         onCancelLabel: "close".tr(),
-        onSubmit: () {
-          chooseBackup(context, isManaging: true, isClientSync: true);
-        },
-        onSubmitLabel: "manage".tr(),
+        onSubmit: useCustomSync
+            ? null
+            : () {
+                chooseBackup(context, isManaging: true, isClientSync: true);
+              },
+        onSubmitLabel: useCustomSync ? null : "manage".tr(),
       );
       // By returning we do not update the time last synced!
       return false;

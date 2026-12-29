@@ -2,8 +2,12 @@ import 'package:budget/colors.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/main.dart';
 import 'package:budget/pages/addTransactionPage.dart';
+import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/struct/syncClient.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
+import 'package:budget/widgets/globalSnackbar.dart';
+import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
@@ -11,6 +15,7 @@ import 'package:budget/widgets/fadeIn.dart';
 import 'package:budget/widgets/iconButtonScaled.dart';
 import 'package:budget/widgets/moreIcons.dart';
 import 'package:budget/widgets/navigationFramework.dart';
+import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
@@ -33,9 +38,277 @@ class AccountsPage extends StatefulWidget {
 
 class AccountsPageState extends State<AccountsPage> {
   bool currentlyExporting = false;
+  bool currentlyCustomSyncing = false;
 
   void refreshState() {
     setState(() {});
+  }
+
+  Future<void> _openCustomSyncDialog() async {
+    final TextEditingController urlCtrl =
+        TextEditingController(text: getRemoteSyncUrl());
+    final TextEditingController tokenCtrl =
+        TextEditingController(text: getRemoteSyncToken());
+    bool testing = false;
+    String? errorMsg;
+
+    await showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          return AlertDialog(
+            title: Text("Custom Sync Server"),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Vendor-agnostic 3-endpoint SQLite sync (Cloudflare D1 or any portable server).",
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  SizedBox(height: 12),
+                  TextField(
+                    controller: urlCtrl,
+                    keyboardType: TextInputType.url,
+                    decoration: InputDecoration(
+                      labelText: "Server URL",
+                      hintText: "https://cashew-sync-api.example.workers.dev",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  TextField(
+                    controller: tokenCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: "Bearer Token",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (errorMsg != null) ...[
+                    SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style: TextStyle(
+                        color: Theme.of(dialogCtx).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              if (isCustomSyncConfigured())
+                TextButton(
+                  onPressed: testing
+                      ? null
+                      : () async {
+                          await updateSettings("remoteSyncUrl", "",
+                              updateGlobalState: false);
+                          await updateSettings("remoteSyncToken", "",
+                              updateGlobalState: false);
+                          if (googleUser == null) {
+                            await updateSettings("hasSignedIn", false,
+                                updateGlobalState: false);
+                          }
+                          refreshUIAfterLoginChange();
+                          if (mounted) setState(() {});
+                          Navigator.of(dialogCtx).pop();
+                        },
+                  child: Text("Disconnect"),
+                ),
+              TextButton(
+                onPressed:
+                    testing ? null : () => Navigator.of(dialogCtx).pop(),
+                child: Text("cancel".tr()),
+              ),
+              ElevatedButton(
+                onPressed: testing
+                    ? null
+                    : () async {
+                        final String cleanedUrl =
+                            normalizeRemoteSyncUrl(urlCtrl.text);
+                        final String cleanedToken = tokenCtrl.text.trim();
+                        if (!cleanedUrl.startsWith("https://") &&
+                            !cleanedUrl.startsWith("http://")) {
+                          setDialogState(() {
+                            errorMsg = "URL must start with https:// or http://";
+                          });
+                          return;
+                        }
+                        if (cleanedToken.isEmpty) {
+                          setDialogState(() {
+                            errorMsg = "Bearer token is required";
+                          });
+                          return;
+                        }
+                        setDialogState(() {
+                          testing = true;
+                          errorMsg = null;
+                        });
+                        try {
+                          await testRemoteSyncConnection(
+                            baseUrl: cleanedUrl,
+                            token: cleanedToken,
+                          );
+                          await updateSettings("remoteSyncUrl", cleanedUrl,
+                              updateGlobalState: false);
+                          await updateSettings("remoteSyncToken", cleanedToken,
+                              updateGlobalState: false);
+                          await updateSettings("backupSync", true,
+                              updateGlobalState: false);
+                          await updateSettings("hasSignedIn", true,
+                              updateGlobalState: false);
+                          refreshUIAfterLoginChange();
+                          Navigator.of(dialogCtx).pop();
+                          if (mounted) {
+                            setState(() {
+                              currentlyCustomSyncing = true;
+                            });
+                          }
+                          final bool ok = await syncData(context);
+                          if (mounted) {
+                            setState(() {
+                              currentlyCustomSyncing = false;
+                            });
+                          }
+                          openSnackbar(SnackbarMessage(
+                            title: ok
+                                ? "Custom Sync connected & synced"
+                                : "Connected, sync skipped",
+                            icon: Icons.cloud_done_rounded,
+                          ));
+                        } catch (e) {
+                          setDialogState(() {
+                            testing = false;
+                            errorMsg = e.toString();
+                          });
+                        }
+                      },
+                child: Text(testing ? "Testing..." : "Save & Sync"),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    urlCtrl.dispose();
+    tokenCtrl.dispose();
+  }
+
+  Widget _buildCustomSyncCard() {
+    final DateTime? lastSynced = getTimeLastSynced();
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SizedBox(height: 30),
+        Container(
+          padding: EdgeInsetsDirectional.all(20),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.cloud_sync_rounded,
+            size: 50,
+            color: Theme.of(context).colorScheme.onPrimary,
+          ),
+        ),
+        SizedBox(height: 12),
+        TextFont(
+          text: "Custom Sync Server",
+          fontSize: 22,
+          fontWeight: FontWeight.bold,
+          textAlign: TextAlign.center,
+        ),
+        SizedBox(height: 4),
+        TextFont(
+          text: getRemoteSyncUrl(),
+          fontSize: 13,
+          textAlign: TextAlign.center,
+          textColor: getColor(context, "textLight"),
+        ),
+        SizedBox(height: 4),
+        TextFont(
+          text: "synced".tr().capitalizeFirst +
+              " " +
+              (lastSynced == null ? "never".tr() : getTimeAgo(lastSynced)),
+          fontSize: 13,
+          textAlign: TextAlign.center,
+          textColor: getColor(context, "textLight"),
+        ),
+        SizedBox(height: 20),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          alignment: WrapAlignment.center,
+          children: [
+            Button(
+              label: currentlyCustomSyncing ? "Syncing..." : "Sync Now",
+              onTap: () async {
+                if (currentlyCustomSyncing) return;
+                setState(() {
+                  currentlyCustomSyncing = true;
+                });
+                try {
+                  final bool ok = await syncData(context);
+                  openSnackbar(SnackbarMessage(
+                    title: ok ? "Sync complete" : "Sync skipped",
+                    icon: Icons.cloud_done_rounded,
+                  ));
+                } catch (e) {
+                  openSnackbar(SnackbarMessage(
+                    title: "Sync error: " + e.toString(),
+                    icon: Icons.error_rounded,
+                  ));
+                }
+                if (mounted) {
+                  setState(() {
+                    currentlyCustomSyncing = false;
+                  });
+                }
+              },
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 17, vertical: 12),
+              fontSize: 15,
+            ),
+            Button(
+              label: "Server Settings",
+              onTap: _openCustomSyncDialog,
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 17, vertical: 12),
+              fontSize: 15,
+            ),
+          ],
+        ),
+        SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 24),
+          child: TextButton(
+            onPressed: () async {
+              try {
+                final int count = await deleteAllRemoteSyncFiles();
+                await sharedPreferences.setString(
+                    "dateOfLastSyncedWithClient", "{}");
+                openSnackbar(SnackbarMessage(
+                  title: "Cleared $count remote sync file(s)",
+                  icon: Icons.delete_sweep_rounded,
+                ));
+              } catch (e) {
+                openSnackbar(SnackbarMessage(
+                  title: "Reset failed: " + e.toString(),
+                  icon: Icons.error_rounded,
+                ));
+              }
+            },
+            child: Text("Reset remote sync files"),
+          ),
+        ),
+        SizedBox(height: 40),
+      ],
+    );
   }
 
   @override
@@ -113,25 +386,34 @@ class AccountsPageState extends State<AccountsPage> {
         SliverFillRemaining(
           hasScrollBody: false,
           child: Center(
-            child: googleUser == null
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SettingsContainerOutlined(
-                        title: getPlatform() == PlatformOS.isIOS
-                            ? "google-drive-backup".tr()
-                            : "sign-in-with-google".tr(),
-                        icon: getPlatform() == PlatformOS.isIOS
-                            ? MoreIcons.google_drive
-                            : MoreIcons.google,
-                        isExpanded: false,
-                        onTap: () async {
-                          await signInAndSync(context, next: () {});
-                        },
+            child: isCustomSyncConfigured() && googleUser == null
+                ? _buildCustomSyncCard()
+                : googleUser == null
+                    ? Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SettingsContainerOutlined(
+                            title: getPlatform() == PlatformOS.isIOS
+                                ? "google-drive-backup".tr()
+                                : "sign-in-with-google".tr(),
+                            icon: getPlatform() == PlatformOS.isIOS
+                                ? MoreIcons.google_drive
+                                : MoreIcons.google,
+                            isExpanded: false,
+                            onTap: () async {
+                              await signInAndSync(context, next: () {});
+                            },
+                          ),
+                          SizedBox(height: 14),
+                          SettingsContainerOutlined(
+                            title: "Custom Sync Server (No Google)",
+                            icon: Icons.cloud_sync_rounded,
+                            isExpanded: false,
+                            onTap: _openCustomSyncDialog,
+                          ),
+                        ],
                       )
-                    ],
-                  )
-                : Column(
+                    : Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       SizedBox(height: 35),
