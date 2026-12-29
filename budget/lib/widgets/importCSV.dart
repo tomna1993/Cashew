@@ -160,6 +160,71 @@ class _ImportCSVState extends State<ImportCSV> {
           "setHeaderValue": "",
           "setHeaderIndex": -1,
         },
+        "subcategory": {
+          "displayName": "subcategory",
+          "headerValues": [
+            "subcategory",
+            "subcategory name",
+            "subCategory",
+            "subcategoryName"
+          ],
+          "required": false,
+          "hideIfUnmatched": true,
+          "setHeaderValue": "",
+          "setHeaderIndex": -1,
+        },
+        "categoryColor": {
+          "displayName": "color",
+          "headerValues": ["color", "colour", "category color", "categoryColor"],
+          "required": false,
+          "hideIfUnmatched": true,
+          "setHeaderValue": "",
+          "setHeaderIndex": -1,
+        },
+        "categoryIcon": {
+          "displayName": "icon",
+          "headerValues": ["icon", "category icon", "categoryIcon"],
+          "required": false,
+          "hideIfUnmatched": true,
+          "setHeaderValue": "",
+          "setHeaderIndex": -1,
+        },
+        "categoryEmoji": {
+          "displayName": "emoji",
+          "headerValues": ["emoji", "category emoji", "categoryEmoji"],
+          "required": false,
+          "hideIfUnmatched": true,
+          "setHeaderValue": "",
+          "setHeaderIndex": -1,
+        },
+        "subCategoryColor": {
+          "displayName": "subcategory color",
+          "headerValues": [
+            "subcategory color",
+            "subcategory colour",
+            "subCategoryColor"
+          ],
+          "required": false,
+          "hideIfUnmatched": true,
+          "setHeaderValue": "",
+          "setHeaderIndex": -1,
+        },
+        "subCategoryIcon": {
+          "displayName": "subcategory icon",
+          "headerValues": ["subcategory icon", "subCategoryIcon"],
+          "required": false,
+          "hideIfUnmatched": true,
+          "setHeaderValue": "",
+          "setHeaderIndex": -1,
+        },
+        "subCategoryEmoji": {
+          "displayName": "subcategory emoji",
+          "headerValues": ["subcategory emoji", "subCategoryEmoji"],
+          "required": false,
+          "hideIfUnmatched": true,
+          "setHeaderValue": "",
+          "setHeaderIndex": -1,
+        },
         "name": {
           "displayName": "title",
           "headerValues": ["title", "name"],
@@ -283,7 +348,9 @@ class _ImportCSVState extends State<ImportCSV> {
                       ),
                     ),
                     for (dynamic key in assignedColumns.keys)
-                      Padding(
+                      if (assignedColumns[key]!["hideIfUnmatched"] != true ||
+                          assignedColumns[key]!["setHeaderIndex"] != -1)
+                        Padding(
                         padding: const EdgeInsetsDirectional.only(bottom: 5),
                         child: Container(
                           padding: EdgeInsetsDirectional.symmetric(
@@ -876,12 +943,92 @@ class _ImportingEntriesPopupState extends State<ImportingEntriesPopup> {
         widget.assignedColumns, widget.dateFormat, widget.fileContents));
   }
 
+  String _getOptionalCell(
+    Map<String, Map<String, dynamic>> assignedColumns,
+    String key,
+    List<String> row,
+  ) {
+    final int idx = assignedColumns[key]?["setHeaderIndex"] ?? -1;
+    if (idx < 0 || idx >= row.length) return "";
+    return row[idx].toString().trim();
+  }
+
+  Future<TransactionCategory> _findOrCreateCategory({
+    required String categoryName,
+    required bool income,
+    String? mainCategoryPk,
+    required String colorValue,
+    required String iconValue,
+    required String emojiValue,
+    required Set<String> styledCategoryPks,
+  }) async {
+    TransactionCategory? category;
+    try {
+      category = await database.getCategoryInstanceGivenName(categoryName);
+    } catch (e) {
+      try {
+        category =
+            await database.getCategoryInstanceGivenNameTrim(categoryName);
+      } catch (e) {
+        category = null;
+      }
+    }
+
+    if (category == null) {
+      final int numberOfCategories =
+          (await database.getTotalCountOfCategories())[0] ?? 0;
+      await database.createOrUpdateCategory(
+        insert: true,
+        TransactionCategory(
+          categoryPk: "-1",
+          name: categoryName,
+          colour: colorValue.isEmpty ? null : colorValue,
+          iconName: iconValue.isEmpty ? "image.png" : iconValue,
+          emojiIconName: emojiValue.isEmpty ? null : emojiValue,
+          dateCreated: DateTime.now(),
+          dateTimeModified: DateTime.now(),
+          order: numberOfCategories,
+          income: income,
+          mainCategoryPk: mainCategoryPk,
+          methodAdded: MethodAdded.csv,
+        ),
+      );
+      category = await database.getCategoryInstanceGivenName(categoryName);
+      styledCategoryPks.add(category.categoryPk);
+      return category;
+    }
+
+    final bool needsParentLink =
+        mainCategoryPk != null && category.mainCategoryPk == null;
+    final bool hasStyleValues =
+        colorValue.isNotEmpty || iconValue.isNotEmpty || emojiValue.isNotEmpty;
+    if ((hasStyleValues && !styledCategoryPks.contains(category.categoryPk)) ||
+        needsParentLink) {
+      final TransactionCategory updated = category.copyWith(
+        colour: colorValue.isNotEmpty ? Value(colorValue) : const Value.absent(),
+        iconName: iconValue.isNotEmpty ? Value(iconValue) : const Value.absent(),
+        emojiIconName:
+            emojiValue.isNotEmpty ? Value(emojiValue) : const Value.absent(),
+        mainCategoryPk:
+            needsParentLink ? Value(mainCategoryPk) : const Value.absent(),
+      );
+      await database.createOrUpdateCategory(
+        updated,
+        updateSharedEntry: false,
+      );
+      category = updated;
+      styledCategoryPks.add(category.categoryPk);
+    }
+    return category;
+  }
+
   Future<ImportingTransactionAndTitle> _importEntry(
       Map<String, Map<String, dynamic>> assignedColumns,
       String dateFormat,
       List<String> row,
       int i,
-      {int? transactionTypeIndex}) async {
+      {int? transactionTypeIndex,
+      Set<String>? styledCategoryPks}) async {
     String name = "";
     if (assignedColumns["name"]!["setHeaderIndex"] != -1) {
       name = row[assignedColumns["name"]!["setHeaderIndex"]].toString().trim();
@@ -908,64 +1055,48 @@ class _ImportingEntriesPopupState extends State<ImportingEntriesPopup> {
       note = row[assignedColumns["note"]!["setHeaderIndex"]].toString().trim();
     }
 
-    String categoryFk = "0";
-    TransactionCategory selectedCategory;
-    try {
-      selectedCategory = await database.getCategoryInstanceGivenName(
-          row[assignedColumns["category"]!["setHeaderIndex"]]
-              .toString()
-              .trim());
-    } catch (e) {
-      try {
-        selectedCategory = await database.getCategoryInstanceGivenNameTrim(
-            row[assignedColumns["category"]!["setHeaderIndex"]]
-                .toString()
-                .trim());
-      } catch (e) {
-        // just make a new category, no point in checking associated titles - doesn't make much sense!
+    final Set<String> styleCache = styledCategoryPks ?? {};
+    final String categoryName =
+        row[assignedColumns["category"]!["setHeaderIndex"]].toString().trim();
+    final String subCategoryName =
+        _getOptionalCell(assignedColumns, "subcategory", row);
+    final String categoryColor =
+        _getOptionalCell(assignedColumns, "categoryColor", row);
+    final String categoryIcon =
+        _getOptionalCell(assignedColumns, "categoryIcon", row);
+    final String categoryEmoji =
+        _getOptionalCell(assignedColumns, "categoryEmoji", row);
+    final String subCategoryColor =
+        _getOptionalCell(assignedColumns, "subCategoryColor", row);
+    final String subCategoryIcon =
+        _getOptionalCell(assignedColumns, "subCategoryIcon", row);
+    final String subCategoryEmoji =
+        _getOptionalCell(assignedColumns, "subCategoryEmoji", row);
 
-        // category not found, check titles
-        // try {
-        //   if (name != "") {
-        //     List result = await getRelatingAssociatedTitle(name);
-        //     TransactionAssociatedTitle? associatedTitle = result[0];
-        //     if (associatedTitle == null) {
-        //       throw ("Can't find a category that matched this title: " + name);
-        //     }
-        //     selectedCategory =
-        //         await database.getCategoryInstance(associatedTitle.categoryFk);
-        //   } else {
-        //     throw ("error, just make a new category");
-        //   }
-        // } catch (e) {
-        // print(e.toString());
-        // just create a category
-        int numberOfCategories =
-            (await database.getTotalCountOfCategories())[0] ?? 0;
-        await database.createOrUpdateCategory(
-          insert: true,
-          TransactionCategory(
-            categoryPk: "-1",
-            name: row[assignedColumns["category"]!["setHeaderIndex"]]
-                .toString()
-                .trim(),
-            dateCreated: DateTime.now(),
-            dateTimeModified: DateTime.now(),
-            order: numberOfCategories,
-            income: amount > 0,
-            iconName: "image.png",
-            methodAdded: MethodAdded.csv,
-          ),
-        );
-        selectedCategory = await database.getCategoryInstanceGivenName(
-            row[assignedColumns["category"]!["setHeaderIndex"]]
-                .toString()
-                .trim());
-      }
+    final TransactionCategory selectedCategory = await _findOrCreateCategory(
+      categoryName: categoryName,
+      income: amount > 0,
+      mainCategoryPk: null,
+      colorValue: categoryColor,
+      iconValue: categoryIcon,
+      emojiValue: categoryEmoji,
+      styledCategoryPks: styleCache,
+    );
 
-      // }
+    TransactionCategory? selectedSubCategory;
+    if (subCategoryName.isNotEmpty &&
+        selectedCategory.mainCategoryPk == null &&
+        subCategoryName.toLowerCase() != categoryName.toLowerCase()) {
+      selectedSubCategory = await _findOrCreateCategory(
+        categoryName: subCategoryName,
+        income: amount > 0,
+        mainCategoryPk: selectedCategory.categoryPk,
+        colorValue: subCategoryColor,
+        iconValue: subCategoryIcon,
+        emojiValue: subCategoryEmoji,
+        styledCategoryPks: styleCache,
+      );
     }
-    categoryFk = selectedCategory.categoryPk;
 
     // This will cause the app to crash if importing too many, so we now use batching
     // if (name != "") {
@@ -1070,12 +1201,20 @@ class _ImportingEntriesPopupState extends State<ImportingEntriesPopup> {
 
     bool income = amount > 0;
 
-    // if mainCategoryPk == null -> subcategory
-    String mainCategoryFk =
-        selectedCategory.mainCategoryPk ?? selectedCategory.categoryPk;
-    String? subCategoryFk = selectedCategory.mainCategoryPk == null
-        ? null
-        : selectedCategory.categoryPk;
+    // Prefer explicit subcategory column when present; otherwise fall back to legacy single-column lookup
+    String mainCategoryFk;
+    String? subCategoryFk;
+    if (selectedSubCategory != null) {
+      mainCategoryFk = selectedCategory.categoryPk;
+      subCategoryFk = selectedSubCategory.categoryPk;
+    } else {
+      // if mainCategoryPk != null -> selectedCategory is already a subcategory
+      mainCategoryFk =
+          selectedCategory.mainCategoryPk ?? selectedCategory.categoryPk;
+      subCategoryFk = selectedCategory.mainCategoryPk == null
+          ? null
+          : selectedCategory.categoryPk;
+    }
 
     return ImportingTransactionAndTitle(
       Transaction(
@@ -1113,6 +1252,7 @@ class _ImportingEntriesPopupState extends State<ImportingEntriesPopup> {
     try {
       List<TransactionsCompanion> transactionsInserting = [];
       List<AssociatedTitlesCompanion> titlesInserting = [];
+      final Set<String> styledCategoryPks = {};
 
       int headersIndex =
           _findListIndexWithMultipleNonEmptyStrings(fileContents) ?? 0;
@@ -1149,6 +1289,7 @@ class _ImportingEntriesPopupState extends State<ImportingEntriesPopup> {
             row,
             i,
             transactionTypeIndex: transactionTypeIndex,
+            styledCategoryPks: styledCategoryPks,
           );
         } catch (e) {
           transactionAndTitle = null;

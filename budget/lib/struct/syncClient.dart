@@ -25,7 +25,8 @@ import 'dart:io';
 
 bool isSyncBackupFile(String? backupFileName) {
   if (backupFileName == null) return false;
-  return backupFileName.contains("sync-");
+  return backupFileName.startsWith("sync-") &&
+      backupFileName.endsWith(".sqlite");
 }
 
 bool isCurrentDeviceSyncBackupFile(String? backupFileName) {

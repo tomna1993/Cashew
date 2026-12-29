@@ -142,7 +142,11 @@ Future<RemoteSyncFile> uploadRemoteSyncFile(
   final http.Response response = await http
       .put(
         _buildSyncUri('/sync/$encoded'),
-        headers: _remoteSyncHeaders(contentType: 'application/octet-stream'),
+        headers: _remoteSyncHeaders(
+          contentType: fileName.endsWith('.json')
+              ? 'application/json; charset=utf-8'
+              : 'application/octet-stream',
+        ),
         body: bytes,
       )
       .timeout(const Duration(seconds: 30));
@@ -175,6 +179,9 @@ Future<int> deleteAllRemoteSyncFiles() async {
   final List<RemoteSyncFile> files = await listRemoteSyncFiles();
   int deleted = 0;
   for (final RemoteSyncFile file in files) {
+    if (!file.name.startsWith('sync-') || !file.name.endsWith('.sqlite')) {
+      continue;
+    }
     await deleteRemoteSyncFile(file.name);
     deleted++;
   }

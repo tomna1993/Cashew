@@ -19,7 +19,8 @@ const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_SETUP_BODY_BYTES = 4096;
 const MIN_TOKEN_LENGTH = 16;
 const MAX_TOKEN_LENGTH = 256;
-const FILE_NAME_RE = /^sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite$/;
+const FILE_NAME_RE =
+  /^(?:sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite|settings-[A-Za-z0-9._-]{1,64}\.json)$/;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -241,7 +242,9 @@ const server = http.createServer((req, res) => {
       const data = fs.readFileSync(targetPath);
       res.writeHead(200, {
         ...CORS_HEADERS,
-        "Content-Type": "application/octet-stream",
+        "Content-Type": name.endsWith(".json")
+          ? "application/json; charset=utf-8"
+          : "application/octet-stream",
         "Content-Length": String(data.length),
         "X-Modified-Time": stat.mtime.toISOString(),
         "Cache-Control": "no-store",

@@ -133,6 +133,12 @@ class ExportCSV extends StatelessWidget {
               transactionWithCategory.category.iconName ?? "",
           "emoji": (transactionWithCategory) =>
               transactionWithCategory.category.emojiIconName ?? "",
+          "subcategory color": (transactionWithCategory) =>
+              transactionWithCategory.subCategory?.colour ?? "",
+          "subcategory icon": (transactionWithCategory) =>
+              transactionWithCategory.subCategory?.iconName ?? "",
+          "subcategory emoji": (transactionWithCategory) =>
+              transactionWithCategory.subCategory?.emojiIconName ?? "",
           "budget": (transactionWithCategory) =>
               transactionWithCategory.budget?.name ?? "",
           "objective": (transactionWithCategory) =>
