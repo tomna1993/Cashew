@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGENTS — Cashew Fork Context</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --text:#0f172a; --muted:#475569; --line:#e2e8f0; --code-bg:#f1f5f9; --accent:#0d9488; --warn-bg:#fef3c7; --warn-border:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+  main { max-width:960px; margin:0 auto; padding:28px 18px 64px; }
+  h1 { margin:0 0 6px; font-size:26px; }
+  h2 { margin:26px 0 10px; font-size:18px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  h3 { margin:16px 0 6px; font-size:15px; }
+  p, li { font-size:14px; }
+  .lead { color:var(--muted); margin:0 0 18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:14px 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; }
+  .val { font-size:14px; font-weight:600; margin-top:3px; word-break:break-word; }
+  .alert { background:var(--warn-bg); border:1px solid var(--warn-border); border-radius:10px; padding:12px 14px; margin:14px 0; font-size:13.5px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:13px; margin:10px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:#f1f5f9; font-weight:600; font-size:12px; color:#334155; }
+  tr:last-child td { border-bottom:none; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--code-bg); padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  pre { background:#0f172a; color:#f8fafc; padding:12px 14px; border-radius:10px; overflow-x:auto; font-size:12.5px; line-height:1.45; }
+  pre code { background:transparent; padding:0; color:inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AGENTS.html — AI Agent Context for <code>tomna1993/Cashew</code></h1>
+  <p class="lead">Concise, machine- and human-readable context for coding agents working in this fork of <code>jameskokoska/Cashew</code> (GPL-3.0). Keep all documentation in <strong>English</strong> and strictly focused on Cashew.</p>
+
+  <div class="grid">
+    <div class="card"><div class="label">App Root</div><div class="val"><code>budget/</code> (not repo root)</div></div>
+    <div class="card"><div class="label">Pinned Toolchain</div><div class="val">Flutter <code>3.19.6</code> · Dart <code>3.3.x</code> · <code>intl 0.18.1</code></div></div>
+    <div class="card"><div class="label">Hosting</div><div class="val">Cloudflare Workers (Static Assets)</div></div>
+    <div class="card"><div class="label">Database (Web)</div><div class="val">Drift SQLite over IndexedDB (<code>'db'</code>)</div></div>
+  </div>
+
+  <div class="alert">
+    <strong>Core Invariants (do not violate):</strong>
+    <ul>
+      <li><strong>Documentation language:</strong> Always write repo docs, READMEs, and technical notes in <strong>English</strong>. Exclude non-Cashew personal finance notes.</li>
+      <li><strong>Zero secrets in Git:</strong> Never commit <code>SYNC_TOKEN</code>, personal emails, private D1 <code>database_id</code> values, Cloudflare Account IDs, or local absolute paths.</li>
+      <li><strong>Branch isolation:</strong> Keep <code>main</code> stable (production deploy). Put documentation PRs on <code>doc</code>; put code changes and UI simplification on <code>dev</code> (or feature branches).</li>
+      <li><strong>No vendor lock-in:</strong> Do not introduce Cloudflare-specific SDKs inside <code>budget/lib/</code>. Talk only to the generic 4-route REST blob sync API.</li>
+    </ul>
+  </div>
+
+  <h2>1. Branch Map</h2>
+  <table>
+    <thead><tr><th>Branch</th><th>Purpose</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>main</code></td><td>Production Cloudflare Workers deployment</td><td>Always keep deployable; do not commit untested experiments directly.</td></tr>
+      <tr><td><code>doc</code></td><td>English documentation + <code>agents.html</code></td><td>Branched directly from <code>main</code> for clean direct merge.</td></tr>
+      <tr><td><code>dev</code></td><td>Portable custom sync adapter (<code>sync-server/</code> + Dart changes) and future UI simplification</td><td>Deploys to an isolated Cloudflare Worker preview URL.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Build &amp; Deploy Contract</h2>
+  <p>Root <code>wrangler.jsonc</code> targets Cloudflare Workers Static Assets (not legacy Pages):</p>
+  <pre><code>{
+  "name": "cashew-tomna",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./budget/build/web",
+    "not_found_handling": "single-page-application"
+  },
+  "previews": {}
+}</code></pre>
+  <p><strong>Exact Cloudflare Build command:</strong></p>
+  <pre><code>git clone https://github.com/flutter/flutter.git -b 3.19.6 --depth 1 /tmp/flutter \
+  &amp;&amp; /tmp/flutter/bin/flutter config --enable-web --no-analytics \
+  &amp;&amp; cd budget \
+  &amp;&amp; /tmp/flutter/bin/flutter pub get \
+  &amp;&amp; /tmp/flutter/bin/flutter build web --release --base-href "/" --web-renderer canvaskit --dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/</code></pre>
+  <ul>
+    <li><strong>Deploy command:</strong> <code>npx wrangler deploy</code></li>
+    <li><strong>Preview command:</strong> <code>npx wrangler preview</code> (requires <code>"previews": {}</code> in <code>wrangler.jsonc</code> under Wrangler 4.x)</li>
+    <li><strong>Do not bump Flutter blindly:</strong> <code>latest stable</code> breaks on <code>intl ^0.18.1</code>; Flutter <code>3.16.9</code> breaks on <code>image_picker &gt;=1.1.0</code> (needs Dart <code>&gt;=3.3.0</code>). Flutter <code>3.19.6</code> satisfies both with zero pubspec edits.</li>
+    <li><strong>Do not drop CanvasKit flags:</strong> Without <code>FLUTTER_WEB_CANVASKIT_URL=/canvaskit/</code>, Flutter downloads several MB from <code>www.gstatic.com</code> on launch. Without <code>--web-renderer canvaskit</code>, Flutter 3.19 serves the buggy HTML renderer on phones.</li>
+    <li>Legacy <code>.github/workflows/deploy-pages.yml</code> was deleted; Cloudflare builds directly (0 GitHub Actions minutes).</li>
+  </ul>
+
+  <h2>3. Key Files &amp; Architecture Map</h2>
+  <table>
+    <thead><tr><th>Path</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>budget/pubspec.yaml</code></td><td>Dependencies (note <code>intl: ^0.18.1</code>, <code>image_picker: ^1.1.2</code>, <code>drift: ^2.14.0</code>, transitive <code>http</code>).</td></tr>
+      <tr><td><code>budget/web/index.html</code></td><td>Web entry point; line 21 holds <code>&lt;meta name="google-signin-client_id"&gt;</code>. Firebase JS module is unused by Drive <code>appDataFolder</code> sync.</td></tr>
+      <tr><td><code>budget/web/manifest.json</code></td><td>PWA manifest (<code>start_url: "."</code>, <code>display: "standalone"</code>).</td></tr>
+      <tr><td><code>budget/lib/database/platform/web.dart</code></td><td>Constructs Drift DB over IndexedDB using fixed storage key <code>'db'</code> (plus <code>InMemoryWebStorage</code> for remote sync DB reads).</td></tr>
+      <tr><td><code>budget/lib/struct/databaseGlobal.dart</code></td><td>Declares global <code>sharedPreferences</code> and <code>database</code>. Must be imported whenever referencing <code>sharedPreferences</code>.</td></tr>
+      <tr><td><code>budget/lib/struct/settings.dart</code></td><td>Generates <code>clientID</code> from <code>getDeviceInfo()</code> (truncated to 17 chars, <code>-</code> replaced with <code>_</code>, plus epoch ms).</td></tr>
+      <tr><td><code>budget/lib/functions.dart:1107</code></td><td><code>getDeviceInfo()</code> — returns strings with <strong>spaces and commas</strong> (e.g. <code>Macintosh intel m</code>, <code>iPhone15,4</code>).</td></tr>
+      <tr><td><code>budget/lib/struct/syncClient.dart</code></td><td>Per-device SQLite snapshot sync (<code>sync-&lt;clientID&gt;.sqlite</code>). Merges wallets, categories, budgets, limits, transactions, titles, scanner templates, objectives, and delete logs.</td></tr>
+      <tr><td><code>budget/lib/widgets/accountAndBackup.dart</code></td><td>Google Sign-In (<code>google_sign_in_web</code>), Drive backup/sync helpers, <code>GoogleAccountLoginButton</code>.</td></tr>
+      <tr><td><code>budget/lib/pages/accountsPage.dart</code></td><td>Account / Backup / Sync management UI (on <code>dev</code>, also hosts <code>Custom Sync Server (No Google)</code>).</td></tr>
+      <tr><td><code>budget/lib/widgets/navigationFramework.dart</code></td><td><code>runAllCloudFunctions()</code>, page stack, <code>watchAllForAutoSync()</code> listener.</td></tr>
+      <tr><td><code>budget/lib/struct/defaultPreferences.dart</code></td><td>Default <code>appStateSettings</code> keys (<code>backupSync</code>, <code>syncEveryChange</code>; on <code>dev</code>: <code>remoteSyncUrl</code>, <code>remoteSyncToken</code>).</td></tr>
+      <tr><td><code>budget/lib/struct/remoteSyncClient.dart</code> <em>(dev)</em></td><td>Portable 4-route HTTP sync client using <code>package:http/http.dart</code>.</td></tr>
+      <tr><td><code>sync-server/cloudflare-worker/</code> <em>(dev)</em></td><td>Cloudflare Worker + D1 backend (512 KB chunked BLOB storage, atomic <code>batch()</code>).</td></tr>
+      <tr><td><code>sync-server/portable-node/</code> <em>(dev)</em></td><td>Zero-dependency Node.js + Dockerfile fallback with the exact same REST API.</td></tr>
+      <tr><td><code>docs/DOCUMENTATION.md</code></td><td>Full human-readable technical documentation (English, Cashew-only).</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4. Portable Sync API Contract (<code>dev</code> Branch)</h2>
+  <table>
+    <thead><tr><th>Method &amp; Route</th><th>Auth</th><th>Response / Behavior</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /health</code></td><td>None</td><td><code>200 {"status":"ok","backend":"..."}</code></td></tr>
+      <tr><td><code>GET /sync</code></td><td><code>Bearer</code></td><td><code>200 [{"name":"sync-...sqlite","modifiedTime":"ISO-8601 UTC","size":123}]</code></td></tr>
+      <tr><td><code>GET /sync/:name</code></td><td><code>Bearer</code></td><td><code>200 application/octet-stream</code> (raw SQLite bytes) or <code>404</code></td></tr>
+      <tr><td><code>PUT /sync/:name</code></td><td><code>Bearer</code></td><td>Atomic upload/replace (max <code>20 MB</code>); <code>200 {"name","modifiedTime","size"}</code></td></tr>
+      <tr><td><code>DELETE /sync/:name</code></td><td><code>Bearer</code></td><td>Deletes metadata &amp; chunks; <code>200 {"deleted":true,"name"}</code></td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Token check:</strong> SHA-256 constant-time comparison against <code>SYNC_TOKEN</code> secret.</li>
+    <li><strong>Filename regex:</strong> <code>/^sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite$/</code> (rejects <code>..</code>, <code>/</code>, <code>\</code>). Always keep spaces &amp; commas allowed or sanitize consistently on both client and server.</li>
+    <li><strong>D1 constraint:</strong> Cloudflare D1 caps single rows/BLOBs at <strong>2 MB</strong> and returns BLOBs as <code>number[]</code> in <code>.all()</code>. Always chunk uploads (512 KB) and coerce chunk data with <code>data instanceof Uint8Array ? data : new Uint8Array(data)</code>.</li>
+  </ul>
+
+  <h2>5. Known Pitfalls &amp; Gotchas</h2>
+  <ul>
+    <li><strong>Same-origin DB collision:</strong> Never deploy <code>dev</code> under a path of the production origin. Both share IndexedDB <code>'db'</code> and <code>localStorage</code>.</li>
+    <li><strong>Google Drive web token expiry:</strong> <code>google_sign_in_web</code> silent sign-in no longer grants Drive scopes; tokens expire after ~1 hour. Do not rely on silent refresh on web.</li>
+    <li><strong>Google People API:</strong> Google Sign-In on web requires <code>people.googleapis.com</code> enabled (in addition to <code>drive.googleapis.com</code>), otherwise login fails with HTTP <code>403 SERVICE_DISABLED</code>.</li>
+    <li><strong>Harmless console logs:</strong> <code>iframe.js:322</code> Firebase unauthorized-domain message, <code>apple-mobile-web-app-capable</code> deprecation, <code>signIn</code> deprecated, <code>Cross-Origin-Opener-Policy</code>, and <code>VideoFrame</code> warnings do not block Drive sync.</li>
+    <li><strong>iOS Safari PWA offline boot:</strong> Flutter 3.19's default <code>flutter_service_worker.js</code> <code>onlineFirst</code> handler can fail offline with <code>FetchEvent.respondWith received an error: TypeError: Load failed</code> or show a black screen. Test offline behavior explicitly on physical iOS Safari before promising offline cold-start support.</li>
+    <li><strong>Edit-transaction color clash (upstream Issue #206):</strong> Muted blue-grey category colors blend into Cashew's default accent color, hiding selected subcategory pills and the green income arrow. Recommended setup: Light theme, white accent, Material You off, pastel main categories, saturated subcategories.</li>
+    <li><strong>CSV subcategory import:</strong> Cashew resolves subcategories from the <code>Category</code> column. Names must be globally unique (case-insensitive) across parents to avoid merging.</li>
+    <li><strong>Duplicate imports &amp; currency:</strong> Wipe local DB + reset sync before re-importing full CSVs. Set default currency before importing so wallets do not initialize as <code>USD</code>.</li>
+    <li><strong>Flutter 3.19 <code>dart2js</code> error check:</strong> If modifying Dart without a local Flutter SDK, carefully verify imports for globals (e.g., <code>sharedPreferences</code> in <code>databaseGlobal.dart</code>, <code>getTimeLastSynced</code> in <code>navigationSidebar.dart</code>, <code>DBFileInfo</code> via <code>tables.dart</code>).</li>
+  </ul>
+
+  <h2>6. Target Product Scope for Future UI Work</h2>
+  <p>When simplifying UI on <code>dev</code> (or feature branches), prioritize these 5 capabilities and avoid adding unnecessary bloat:</p>
+  <ol>
+    <li>Add expense, income, and transfer transactions</li>
+    <li>Edit expense, income, and transfer transactions</li>
+    <li>View budgets and accounts</li>
+    <li>Search transactions</li>
+    <li>Manage recurring transactions (add, edit, delete)</li>
+  </ol>
+
+  <h2>7. Agent Verification Checklist Before Pushing</h2>
+  <ul>
+    <li>Verify changes stay scoped to the intended branch (<code>doc</code> = docs only, <code>dev</code> = code/sync/UI, never push experiments to <code>main</code>).</li>
+    <li>Scan all new/edited docs and diffs for accidental secrets, emails, D1 IDs, Account IDs, or absolute local paths.</li>
+    <li>For JS server changes: run <code>node --check</code> and an in-memory D1 mock test covering multi-chunk (&gt;512 KB) PUT/GET/replace/DELETE, CORS, 401 auth, spaced/comma filenames, and path-traversal rejection.</li>
+    <li>For JSON/JSONC edits (<code>wrangler.jsonc</code>): validate syntax with Python/Node and verify <code>"previews": {}</code> remains present.</li>
+    <li>For Dart edits: double-check every referenced symbol's import path and null-safety before pushing to Cloudflare's build runner.</li>
+  </ul>
+</main>
+</body>
+</html>
