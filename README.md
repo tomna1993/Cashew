@@ -1,5 +1,12 @@
 <h1 align="center" style="font-size:28px; line-height:1"><b>Cashew</b></h1>
 
+> **Fork Notes (`tomna1993/Cashew`):**
+> - **Technical documentation (hosting, Google OAuth, Cloudflare Workers + D1, portable sync, CSV & UI setup):** [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md)
+> - **AI agent context & repository invariants:** [`agents.html`](agents.html)
+> - **Hosting:** Cloudflare Workers (Static Assets), Flutter `3.19.6`, local CanvasKit (`--web-renderer canvaskit --dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/`).
+
+---
+
 
 <div align="center">
   <a href="https://cashewapp.web.app/">
