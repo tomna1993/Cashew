@@ -4,5 +4,6 @@
   "assets": {
     "directory": "./budget/build/web",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "previews": {}
 }
