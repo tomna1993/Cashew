@@ -1,10 +1,9 @@
 <h1 align="center" style="font-size:28px; line-height:1"><b>Cashew</b></h1>
 
-> **Saját módosítások (`tomna1993/Cashew`):**
-> - **Teljes dokumentáció, Google Cloud + Cloudflare beállítások és architektúra-döntések:** [`docs/SAJAT_DOKUMENTACIO.md`](docs/SAJAT_DOKUMENTACIO.md)
-> - **Hordozható, vendor lock-in mentes 4 végpontos szinkron szerver (`dev` ág):** [`sync-server/README.md`](sync-server/README.md) (Cloudflare Workers + D1 és portable Node/Docker)
-> - **Cloudflare Web build parancs (Flutter `3.19.6`, helyi CanvasKit):**  
->   `git clone https://github.com/flutter/flutter.git -b 3.19.6 --depth 1 /tmp/flutter && /tmp/flutter/bin/flutter config --enable-web --no-analytics && cd budget && /tmp/flutter/bin/flutter pub get && /tmp/flutter/bin/flutter build web --release --base-href "/" --web-renderer canvaskit --dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/`
+> **Fork Notes (`tomna1993/Cashew`):**
+> - **Technical documentation (hosting, Google OAuth, Cloudflare Workers + D1, portable sync, CSV & UI setup):** [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md)
+> - **AI agent context & repository invariants:** [`agents.html`](agents.html)
+> - **Hosting:** Cloudflare Workers (Static Assets), Flutter `3.19.6`, local CanvasKit (`--web-renderer canvaskit --dart-define=FLUTTER_WEB_CANVASKIT_URL=/canvaskit/`).
 
 ---
 
