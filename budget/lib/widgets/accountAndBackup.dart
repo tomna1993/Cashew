@@ -81,8 +81,9 @@ Future<bool> signInGoogle(
     bool? drivePermissionsAttachments,
     bool? silentSignIn,
     Function()? next}) async {
-  // bool isConnected = false;
-  if (await checkLockedFeatureIfInDemoMode(context) == false) return false;
+  // Google Sign-In / Google Drive sync has been disabled in favor of
+  // manual backups and optional self-hosted sync.
+  return false;
   if (appStateSettings["emailScanning"] == false) gMailPermissions = false;
 
   try {
@@ -245,6 +246,7 @@ Future<bool> refreshGoogleSignIn() async {
 
 Future<bool> signInAndSync(BuildContext context,
     {required dynamic Function() next}) async {
+  return false;
   dynamic result = true;
   if (getPlatform() == PlatformOS.isIOS &&
       appStateSettings["hasSignedIn"] != true) {
@@ -677,103 +679,26 @@ class GoogleAccountLoginButtonState extends State<GoogleAccountLoginButton> {
     if (widget.navigationSidebarButton == true) {
       return AnimatedSwitcher(
         duration: Duration(milliseconds: 600),
-        child: !isSyncLoggedIn()
-            ? getPlatform() == PlatformOS.isIOS
-                ? NavigationSidebarButton(
-                    key: ValueKey("login"),
-                    label: "backup".tr(),
-                    icon: MoreIcons.google_drive,
-                    iconScale: 0.87,
-                    onTap: openPage,
-                    isSelected: false,
-                  )
-                : NavigationSidebarButton(
-                    key: ValueKey("login"),
-                    label: "login".tr(),
-                    icon: MoreIcons.google,
-                    onTap: openPage,
-                    isSelected: false,
-                  )
-            : isCustomSyncConfigured() && googleUser == null
-                ? NavigationSidebarButton(
-                    key: ValueKey("custom-sync"),
-                    label: "Custom Sync",
-                    icon: appStateSettings["outlinedIcons"]
-                        ? Icons.cloud_sync_outlined
-                        : Icons.cloud_sync_rounded,
-                    onTap: openPage,
-                    isSelected: widget.isButtonSelected,
-                  )
-                : getPlatform() == PlatformOS.isIOS
-                    ? NavigationSidebarButton(
-                        key: ValueKey("user"),
-                        label: "backup".tr(),
-                        icon: MoreIcons.google_drive,
-                        iconScale: 0.87,
-                        onTap: openPage,
-                        isSelected: widget.isButtonSelected,
-                      )
-                    : NavigationSidebarButton(
-                        key: ValueKey("user"),
-                        label: googleUser!.displayName ?? "",
-                        icon: widget.forceButtonName == null
-                            ? appStateSettings["outlinedIcons"]
-                                ? Icons.person_outlined
-                                : Icons.person_rounded
-                            : MoreIcons.google_drive,
-                        iconScale: widget.forceButtonName == null ? 1 : 0.87,
-                        onTap: openPage,
-                        isSelected: widget.isButtonSelected,
-                      ),
+        child: NavigationSidebarButton(
+          key: ValueKey(isCustomSyncConfigured() ? "custom-sync" : "sync"),
+          label: isCustomSyncConfigured() ? "Custom Sync" : "Sync & Backup",
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.cloud_sync_outlined
+              : Icons.cloud_sync_rounded,
+          onTap: openPage,
+          isSelected: widget.isButtonSelected,
+        ),
       );
     }
-    if (isCustomSyncConfigured() && googleUser == null) {
-      return SettingsContainerOpenPage(
-        openPage: AccountsPage(),
-        title: widget.forceButtonName ?? "Custom Sync",
-        icon: appStateSettings["outlinedIcons"]
-            ? Icons.cloud_sync_outlined
-            : Icons.cloud_sync_rounded,
-        isOutlined: widget.isOutlinedButton,
-      );
-    }
-    return googleUser == null
-        ? getPlatform() == PlatformOS.isIOS
-            ? SettingsContainerOpenPage(
-                openPage: AccountsPage(),
-                isOutlined: widget.isOutlinedButton,
-                title: widget.forceButtonName ?? "backup".tr(),
-                icon: MoreIcons.google_drive,
-                iconScale: 0.87,
-              )
-            : SettingsContainerOpenPage(
-                openPage: AccountsPage(),
-                isOutlined: widget.isOutlinedButton,
-                title: widget.forceButtonName ?? "login".tr(),
-                icon: widget.forceButtonName == null
-                    ? MoreIcons.google
-                    : MoreIcons.google_drive,
-                iconScale: widget.forceButtonName == null ? 1 : 0.87,
-              )
-        : getPlatform() == PlatformOS.isIOS
-            ? SettingsContainerOpenPage(
-                openPage: AccountsPage(),
-                title: widget.forceButtonName ?? "backup".tr(),
-                icon: MoreIcons.google_drive,
-                isOutlined: widget.isOutlinedButton,
-                iconScale: 0.87,
-              )
-            : SettingsContainerOpenPage(
-                openPage: AccountsPage(),
-                title: widget.forceButtonName ?? googleUser!.displayName ?? "",
-                icon: widget.forceButtonName == null
-                    ? appStateSettings["outlinedIcons"]
-                        ? Icons.person_outlined
-                        : Icons.person_rounded
-                    : MoreIcons.google_drive,
-                iconScale: widget.forceButtonName == null ? 1 : 0.87,
-                isOutlined: widget.isOutlinedButton,
-              );
+    return SettingsContainerOpenPage(
+      openPage: AccountsPage(),
+      title: widget.forceButtonName ??
+          (isCustomSyncConfigured() ? "Custom Sync" : "Sync & Backup"),
+      icon: appStateSettings["outlinedIcons"]
+          ? Icons.cloud_sync_outlined
+          : Icons.cloud_sync_rounded,
+      isOutlined: widget.isOutlinedButton,
+    );
   }
 }
 
@@ -1548,35 +1473,5 @@ Future<bool> saveDriveFileToDevice({
 }
 
 bool openBackupReminderPopupCheck(BuildContext context) {
-  if ((appStateSettings["currentUserEmail"] == null ||
-          appStateSettings["currentUserEmail"] == "") &&
-      ((appStateSettings["numLogins"] + 1) % 7 == 0) &&
-      appStateSettings["canShowBackupReminderPopup"] == true) {
-    openPopup(
-      context,
-      icon: MoreIcons.google_drive,
-      iconScale: 0.9,
-      title: "backup-your-data-reminder".tr(),
-      description: "backup-your-data-reminder-description".tr() +
-          " " +
-          "google-drive".tr(),
-      onSubmitLabel: "backup".tr().capitalizeFirst,
-      onSubmit: () async {
-        popRoute(context);
-        await signInAndSync(context, next: () {});
-      },
-      onCancelLabel: "never".tr().capitalizeFirst,
-      onCancel: () async {
-        popRoute(context);
-        await updateSettings("canShowBackupReminderPopup", false,
-            updateGlobalState: false);
-      },
-      onExtraLabel: "later".tr().capitalizeFirst,
-      onExtra: () {
-        popRoute(context);
-      },
-    );
-    return true;
-  }
   return false;
 }

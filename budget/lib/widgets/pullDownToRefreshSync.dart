@@ -16,8 +16,7 @@ bool enableSwipeDownToRefresh(BuildContext context) {
   return selectingTransactionsActive == 0 &&
       runningCloudFunctions == false &&
       appStateSettings["backupSync"] == true &&
-      (isCustomSyncConfigured() ||
-          (appStateSettings["hasSignedIn"] != false && googleUser != null));
+      isCustomSyncConfigured();
   // && getIsFullScreen(context) == false;
 }
 

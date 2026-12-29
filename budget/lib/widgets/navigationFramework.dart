@@ -311,20 +311,8 @@ Future<bool> runAllCloudFunctions(BuildContext context,
   errorSigningInDuringCloud = false;
   try {
     loadingIndeterminateKey.currentState?.setVisibility(true);
-    await runForceSignIn(context);
-    await syncData(context);
-    if (!isCustomSyncConfigured() || googleUser != null) {
-      if (appStateSettings["emailScanningPullToRefresh"] ||
-          entireAppLoaded == false) {
-        loadingIndeterminateKey.currentState?.setVisibility(true);
-        await parseEmailsInBackground(context, forceParse: true);
-      }
-      loadingIndeterminateKey.currentState?.setVisibility(true);
-      await syncPendingQueueOnServer(); //sync before download
-      loadingIndeterminateKey.currentState?.setVisibility(true);
-      await getCloudBudgets();
-      loadingIndeterminateKey.currentState?.setVisibility(true);
-      await createBackupInBackground(context);
+    if (isCustomSyncConfigured()) {
+      await syncData(context);
     }
     loadingIndeterminateKey.currentState?.setVisibility(true);
     await getExchangeRates();
@@ -333,21 +321,6 @@ Future<bool> runAllCloudFunctions(BuildContext context,
     loadingIndeterminateKey.currentState?.setVisibility(false);
     runningCloudFunctions = false;
     canSyncData = true;
-    if (e is DetailedApiRequestError &&
-            e.status == 401 &&
-            forceSignIn == true ||
-        e is PlatformException) {
-      // Request had invalid authentication credentials. Try logging out and back in.
-      // This stems from silent sign-in not providing the credentials for GDrive API for e.g.
-      await refreshGoogleSignIn();
-      runAllCloudFunctions(context);
-    } else {
-      if (!isCustomSyncConfigured() &&
-          kIsWeb &&
-          appStateSettings["webForceLoginPopupOnLaunch"] == true) {
-        signOutGoogle();
-      }
-    }
     return false;
   }
   loadingIndeterminateKey.currentState?.setVisibility(false);

@@ -71,7 +71,7 @@ bool isCustomSyncConfigured() {
 }
 
 bool isSyncLoggedIn() {
-  return isCustomSyncConfigured() || googleUser != null;
+  return isCustomSyncConfigured();
 }
 
 Map<String, String> _remoteSyncHeaders({

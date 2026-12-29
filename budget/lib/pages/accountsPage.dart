@@ -7,7 +7,9 @@ import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/syncClient.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
+import 'package:budget/widgets/exportDB.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
+import 'package:budget/widgets/importDB.dart';
 import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
@@ -111,10 +113,8 @@ class AccountsPageState extends State<AccountsPage> {
                               updateGlobalState: false);
                           await updateSettings("remoteSyncToken", "",
                               updateGlobalState: false);
-                          if (googleUser == null) {
-                            await updateSettings("hasSignedIn", false,
-                                updateGlobalState: false);
-                          }
+                          await updateSettings("hasSignedIn", false,
+                              updateGlobalState: false);
                           refreshUIAfterLoginChange();
                           if (mounted) setState(() {});
                           Navigator.of(dialogCtx).pop();
@@ -322,32 +322,11 @@ class AccountsPageState extends State<AccountsPage> {
 
   @override
   Widget build(BuildContext context) {
-    Widget profileWidget = Container(
-      width: 100,
-      height: 100,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: dynamicPastel(context, Theme.of(context).colorScheme.primary,
-            amount: 0.2),
-      ),
-      child: Center(
-        child: TextFont(
-            text: googleUser?.displayName![0] ?? "",
-            fontSize: 60,
-            textAlign: TextAlign.center,
-            fontWeight: FontWeight.bold,
-            textColor: dynamicPastel(
-                context, Theme.of(context).colorScheme.primary,
-                amount: 0.85, inverse: false)),
-      ),
-    );
     return PageFramework(
       horizontalPaddingConstrained: true,
       dragDownToDismiss: true,
       expandedHeight: 56,
-      title: getPlatform() == PlatformOS.isIOS
-          ? "backup".tr()
-          : "data-backup".tr(),
+      title: "Sync & Backup",
       appBarBackgroundColor: getPlatform() == PlatformOS.isIOS
           ? null
           : Theme.of(context).colorScheme.secondaryContainer,
@@ -355,312 +334,67 @@ class AccountsPageState extends State<AccountsPage> {
           ? null
           : Theme.of(context).colorScheme.secondaryContainer,
       bottomPadding: false,
-      actions: [
-        // Show the tip if it was dissmissed
-        if (kIsWeb && appStateSettings["autoLoginDisabledOnWebTip"] == false)
-          CustomPopupMenuButton(
-            showButtons: true,
-            keepOutFirst: true,
-            items: [
-              DropdownItemMenu(
-                id: "auto-login-disabled-info",
-                label: "info".tr(),
-                icon: appStateSettings["outlinedIcons"]
-                    ? Icons.info_outlined
-                    : Icons.info_outline_rounded,
-                action: () {
-                  openPopup(
-                    context,
-                    icon: appStateSettings["outlinedIcons"]
-                        ? Icons.lightbulb_outlined
-                        : Icons.lightbulb_outline_rounded,
-                    title: "auto-login-disabled-on-web".tr(),
-                    description: "why-is-auto-login-disabled-on-web".tr(),
-                    onExtraLabel2: "read-more-here".tr(),
-                    onExtra2: () {
-                      openUrl(
-                          "https://pub.dev/packages/google_sign_in_web#differences-between-google-identity-services-sdk-and-google-sign-in-for-web-sdk");
-                    },
-                    onSubmit: () {
-                      popRoute(context);
-                    },
-                    onSubmitLabel: "ok".tr(),
-                  );
-                },
-              ),
-            ],
-          ),
-      ],
       slivers: [
         SliverFillRemaining(
           hasScrollBody: false,
           child: Center(
-            child: isCustomSyncConfigured() && googleUser == null
-                ? _buildCustomSyncCard()
-                : googleUser == null
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SettingsContainerOutlined(
-                            title: getPlatform() == PlatformOS.isIOS
-                                ? "google-drive-backup".tr()
-                                : "sign-in-with-google".tr(),
-                            icon: getPlatform() == PlatformOS.isIOS
-                                ? MoreIcons.google_drive
-                                : MoreIcons.google,
-                            isExpanded: false,
-                            onTap: () async {
-                              await signInAndSync(context, next: () {});
-                            },
-                          ),
-                          SizedBox(height: 14),
-                          SettingsContainerOutlined(
-                            title: "Custom Sync Server (No Google)",
-                            icon: Icons.cloud_sync_rounded,
-                            isExpanded: false,
-                            onTap: _openCustomSyncDialog,
-                          ),
-                        ],
-                      )
-                    : Column(
+            child: isCustomSyncConfigured()
+                ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      SizedBox(height: 35),
-                      getPlatform() == PlatformOS.isIOS
-                          ? Container(
-                              padding: EdgeInsetsDirectional.all(20),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                MoreIcons.google_drive,
-                                size: 50,
-                                color: Theme.of(context).colorScheme.onPrimary,
-                              ),
-                            )
-                          : ClipOval(
-                              child: googleUser == null ||
-                                      googleUser!.photoUrl == null
-                                  ? profileWidget
-                                  : FadeInImage.memoryNetwork(
-                                      fadeInDuration:
-                                          Duration(milliseconds: 100),
-                                      fadeOutDuration:
-                                          Duration(milliseconds: 100),
-                                      placeholder: kTransparentImage,
-                                      image: googleUser!.photoUrl.toString(),
-                                      height: 95,
-                                      width: 95,
-                                      imageErrorBuilder: (BuildContext context,
-                                          Object exception,
-                                          StackTrace? stackTrace) {
-                                        return profileWidget;
-                                      },
-                                    ),
-                            ),
-                      SizedBox(height: 10),
-                      TextFont(
-                        text: getPlatform() == PlatformOS.isIOS
-                            ? "google-drive-backup".tr()
-                            : (googleUser?.displayName ?? "").toString(),
-                        textAlign: TextAlign.center,
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      SizedBox(height: 2),
-                      TextFont(
-                        text: (appStateSettings["currentUserEmail"] ?? "")
-                            .toString(),
-                        textAlign: TextAlign.center,
-                        fontSize: 15,
-                      ),
-                      SizedBox(height: 15),
-                      IntrinsicWidth(
-                        child: Button(
-                          label: "logout".tr(),
-                          onTap: () async {
-                            final result = await signOutGoogle();
-                            if (result == true) {
-                              if (getIsFullScreen(context) == false) {
-                                maybePopRoute(context);
-                                settingsPageStateKey.currentState
-                                    ?.refreshState();
-                              } else {
-                                pageNavigationFrameworkKey.currentState!
-                                    .changePage(0, switchNavbar: true);
-                              }
-                            }
-                          },
-                          padding: EdgeInsetsDirectional.symmetric(
-                              horizontal: 17, vertical: 12),
-                          fontSize: 15,
-                        ),
-                      ),
-                      SizedBox(height: 25),
+                      _buildCustomSyncCard(),
                       Padding(
                         padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 18.0),
-                        child: Row(
+                            horizontal: 18),
+                        child: Column(
                           children: [
-                            Expanded(
-                              child: IgnorePointer(
-                                ignoring: currentlyExporting,
-                                child: AnimatedOpacity(
-                                  opacity: currentlyExporting ? 0.4 : 1,
-                                  duration: Duration(milliseconds: 200),
-                                  child: OutlinedButtonStacked(
-                                    text: "backup".tr(),
-                                    iconData: appStateSettings["outlinedIcons"]
-                                        ? Icons.cloud_upload_outlined
-                                        : Icons.cloud_upload_rounded,
-                                    customIconBuilder: (icon) => BouncingWidget(
-                                      animate: currentlyExporting,
-                                      child: icon,
-                                    ),
-                                    onTap: () async {
-                                      setState(() {
-                                        currentlyExporting = true;
-                                      });
-                                      await createBackup(context,
-                                          deleteOldBackups: true);
-                                      if (mounted)
-                                        setState(() {
-                                          currentlyExporting = false;
-                                        });
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 15),
-                            Expanded(
-                              child: OutlinedButtonStacked(
-                                text: "restore".tr(),
-                                iconData: appStateSettings["outlinedIcons"]
-                                    ? Icons.cloud_download_outlined
-                                    : Icons.cloud_download_rounded,
-                                onTap: () async {
-                                  await chooseBackup(context);
-                                },
-                              ),
-                            ),
+                            ExportDB(),
+                            ImportDB(),
                           ],
                         ),
                       ),
-                      SizedBox(height: 15),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 18.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: SyncCloudBackupButton(
-                                onTap: () async {
-                                  chooseBackup(context,
-                                      isManaging: true, isClientSync: true);
-                                },
-                              ),
-                            ),
-                            SizedBox(width: 18),
-                            Expanded(
-                              child: BackupsCloudBackupButton(
-                                onTap: () async {
-                                  await chooseBackup(context, isManaging: true);
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (kIsWeb)
-                        TipBox(
-                          padding: const EdgeInsetsDirectional.symmetric(
-                              vertical: 20, horizontal: 7),
-                          settingsString: "autoLoginDisabledOnWebTip",
-                          onTap: () {
-                            openUrl(
-                                "https://pub.dev/packages/google_sign_in_web#differences-between-google-identity-services-sdk-and-google-sign-in-for-web-sdk");
-                          },
-                          text: "",
-                          richTextSpan: [
-                            TextSpan(
-                              text: "why-is-auto-login-disabled-on-web".tr() +
-                                  " ",
-                              style: TextStyle(
-                                color: getColor(context, "black"),
-                                fontFamily: appStateSettings["font"],
-                                fontFamilyFallback: ['Inter'],
-                              ),
-                            ),
-                            TextSpan(
-                              text: "read-more-here".tr() + ".",
-                              style: TextStyle(
-                                decoration: TextDecoration.underline,
-                                decorationStyle: TextDecorationStyle.solid,
-                                decorationColor:
-                                    getColor(context, "unPaidOverdue")
-                                        .withOpacity(0.8),
-                                color: getColor(context, "unPaidOverdue")
-                                    .withOpacity(0.8),
-                                fontFamily: appStateSettings["font"],
-                                fontFamilyFallback: ['Inter'],
-                              ),
-                            ),
-                          ],
-                        ),
-                      // if (kIsWeb)
-                      //   Padding(
-                      //     padding: const EdgeInsetsDirectional.symmetric(
-                      //         horizontal: 18, vertical: 15),
-                      //     child: SettingsContainerSwitch(
-                      //       icon: appStateSettings["outlinedIcons"]
-                      //           ? Icons.key_outlined
-                      //           : Icons.key_rounded,
-                      //       isOutlined: true,
-                      //       horizontalPadding: 20,
-                      //       title: "automatic-google-login-popup-web".tr(),
-                      //       description:
-                      //           "automatic-google-login-popup-web-description"
-                      //               .tr(),
-                      //       initialValue: appStateSettings[
-                      //               "webForceLoginPopupOnLaunch"] ==
-                      //           true,
-                      //       onSwitched: (value) async {
-                      //         await updateSettings(
-                      //             "webForceLoginPopupOnLaunch", value,
-                      //             updateGlobalState: false);
-                      //       },
-                      //     ),
-                      //   ),
-                      getPlatform() == PlatformOS.isIOS &&
-                              appStateSettings["showExtraInfoText"] != false
-                          ? Padding(
-                              padding: const EdgeInsetsDirectional.symmetric(
-                                  vertical: 20, horizontal: 7),
-                              child: Tappable(
-                                borderRadius: 15,
-                                onTap: () {
-                                  openUrl(
-                                      "https://cashewapp.web.app/policy.html");
-                                },
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsetsDirectional.symmetric(
-                                          horizontal: 8, vertical: 10),
-                                  child: TextFont(
-                                    text:
-                                        "google-drive-backup-description".tr(),
-                                    textAlign: TextAlign.center,
-                                    fontSize: 14,
-                                    maxLines: 10,
-                                    textColor: getColor(context, "textLight"),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : SizedBox(height: 75),
+                      SizedBox(height: 30),
                     ],
+                  )
+                : Padding(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 24, vertical: 24),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.cloud_sync_rounded,
+                          size: 56,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        SizedBox(height: 14),
+                        TextFont(
+                          text: "Self-Hosted Sync & Manual Backups",
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
+                          textAlign: TextAlign.center,
+                        ),
+                        SizedBox(height: 8),
+                        TextFont(
+                          text:
+                              "Your data stays locally on this device. Connect a self-hosted sync server (or export a backup file to save wherever you like).",
+                          fontSize: 13,
+                          textAlign: TextAlign.center,
+                          maxLines: 5,
+                          textColor: getColor(context, "textLight"),
+                        ),
+                        SizedBox(height: 20),
+                        SettingsContainerOutlined(
+                          title: "Connect Sync Server",
+                          icon: Icons.cloud_sync_rounded,
+                          isExpanded: false,
+                          onTap: _openCustomSyncDialog,
+                        ),
+                        SizedBox(height: 24),
+                        ExportDB(),
+                        ImportDB(),
+                      ],
+                    ),
                   ),
           ),
         ),
@@ -713,9 +447,7 @@ class EnableSignInWithGoogleFlyIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (appStateSettings["enableGoogleLoginFlyIn"] != true ||
-        getIsFullScreen(context) == false) return SizedBox.shrink();
-    return const SignInWithGoogleFlyIn();
+    return const SizedBox.shrink();
   }
 }
 
