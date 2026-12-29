@@ -162,13 +162,18 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
       // Run here too, so user has a wallet when creating first budget
       // We need to run this after the UI is loaded - after translations are loaded
       await initializeDefaultDatabase();
-      if (!widget.popNavigationWhenDone &&
-          pendingRemoteSyncPairing != null &&
-          mounted) {
-        await maybePromptPendingRemoteSyncPairing(
-          context,
-          completeOnboarding: true,
-        );
+      if (!widget.popNavigationWhenDone && mounted) {
+        if (pendingRemoteSyncPairing != null) {
+          await maybePromptPendingRemoteSyncPairing(
+            context,
+            completeOnboarding: true,
+          );
+        } else {
+          await maybePromptFirstRunSyncSetup(
+            context,
+            completeOnboarding: true,
+          );
+        }
       }
     });
   }

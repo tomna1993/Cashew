@@ -2,7 +2,7 @@
 // Moves your Cashew sync off Cloudflare in 5 minutes: Docker, VPS, Raspberry Pi, Fly.io, Render, etc.
 //
 // Env vars:
-//   SYNC_TOKEN  (required) Bearer token
+//   SYNC_TOKEN  (optional) Pre-configured Bearer token; if omitted, allows one-time POST /sync/setup
 //   DATA_DIR    (optional, default: ./data)
 //   PORT        (optional, default: 8080)
 
@@ -13,20 +13,19 @@ const crypto = require("node:crypto");
 
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || "./data");
+const CONFIG_PATH = path.join(DATA_DIR, ".sync-config.json");
 const SYNC_TOKEN = (process.env.SYNC_TOKEN || "").trim();
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_SETUP_BODY_BYTES = 4096;
+const MIN_TOKEN_LENGTH = 16;
+const MAX_TOKEN_LENGTH = 256;
 const FILE_NAME_RE = /^sync-[A-Za-z0-9._ ,+-]{1,120}\.sqlite$/;
-
-if (!SYNC_TOKEN) {
-  console.error("ERROR: SYNC_TOKEN environment variable is required.");
-  process.exit(1);
-}
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
   "Access-Control-Max-Age": "86400",
 };
@@ -41,13 +40,64 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
-function isAuthorized(req) {
+function sha256Buffer(text) {
+  return crypto.createHash("sha256").update(text).digest();
+}
+
+function getAuthState() {
+  if (SYNC_TOKEN) {
+    return {
+      initialized: true,
+      setupAvailable: false,
+      tokenHashBuf: sha256Buffer(SYNC_TOKEN),
+    };
+  }
+
+  if (fs.existsSync(CONFIG_PATH)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+      if (typeof cfg?.tokenHash === "string" && /^[0-9a-f]{64}$/i.test(cfg.tokenHash)) {
+        return {
+          initialized: true,
+          setupAvailable: false,
+          tokenHashBuf: Buffer.from(cfg.tokenHash, "hex"),
+        };
+      }
+    } catch {
+      // Fail closed on corrupt config file.
+      return {
+        initialized: true,
+        setupAvailable: false,
+        tokenHashBuf: null,
+      };
+    }
+  }
+
+  const hasSyncFiles = fs
+    .readdirSync(DATA_DIR)
+    .some((name) => FILE_NAME_RE.test(name));
+  if (hasSyncFiles) {
+    return {
+      initialized: true,
+      setupAvailable: false,
+      tokenHashBuf: null,
+    };
+  }
+
+  return {
+    initialized: false,
+    setupAvailable: true,
+    tokenHashBuf: null,
+  };
+}
+
+function isAuthorized(req, authState) {
+  if (!authState.tokenHashBuf) return false;
   const auth = req.headers.authorization || "";
   if (!auth.startsWith("Bearer ")) return false;
   const provided = auth.slice(7).trim();
-  const ha = crypto.createHash("sha256").update(provided).digest();
-  const hb = crypto.createHash("sha256").update(SYNC_TOKEN).digest();
-  return crypto.timingSafeEqual(ha, hb);
+  if (!provided) return false;
+  return crypto.timingSafeEqual(sha256Buffer(provided), authState.tokenHashBuf);
 }
 
 function parseSafeFileName(pathname) {
@@ -78,7 +128,81 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (!isAuthorized(req)) {
+  if (pathname === "/sync/status" && req.method === "GET") {
+    const state = getAuthState();
+    sendJson(res, 200, {
+      initialized: state.initialized,
+      dbConfigured: true,
+      setupAvailable: state.setupAvailable,
+      backend: "portable-node",
+    });
+    return;
+  }
+
+  if (pathname === "/sync/setup" && req.method === "POST") {
+    const state = getAuthState();
+    if (state.initialized || !state.setupAvailable) {
+      sendJson(res, 409, { error: "Already initialized" });
+      return;
+    }
+
+    const chunks = [];
+    let total = 0;
+    let aborted = false;
+
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > MAX_SETUP_BODY_BYTES) {
+        aborted = true;
+        sendJson(res, 413, { error: "Payload too large" });
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on("end", () => {
+      if (aborted) return;
+      let payload;
+      try {
+        payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        sendJson(res, 400, { error: "Invalid JSON" });
+        return;
+      }
+
+      const rawToken = typeof payload?.token === "string" ? payload.token.trim() : "";
+      if (rawToken.length < MIN_TOKEN_LENGTH || rawToken.length > MAX_TOKEN_LENGTH) {
+        sendJson(res, 400, {
+          error: `Token must be ${MIN_TOKEN_LENGTH}-${MAX_TOKEN_LENGTH} characters`,
+        });
+        return;
+      }
+
+      const tokenHash = sha256Buffer(rawToken).toString("hex");
+      try {
+        // Atomic exclusive create prevents race conditions.
+        fs.writeFileSync(
+          CONFIG_PATH,
+          JSON.stringify({ tokenHash }),
+          { encoding: "utf8", flag: "wx", mode: 0o600 }
+        );
+      } catch (err) {
+        if (err && err.code === "EEXIST") {
+          sendJson(res, 409, { error: "Already initialized" });
+          return;
+        }
+        sendJson(res, 500, { error: "Failed to persist setup" });
+        return;
+      }
+
+      sendJson(res, 201, { ok: true, initialized: true });
+    });
+    return;
+  }
+
+  const authState = getAuthState();
+  if (!isAuthorized(req, authState)) {
     sendJson(res, 401, { error: "Unauthorized" });
     return;
   }
@@ -173,5 +297,8 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Cashew portable sync server listening on :${PORT} (data: ${DATA_DIR})`);
+  const mode = SYNC_TOKEN
+    ? "env SYNC_TOKEN"
+    : "first-run /sync/setup (until configured)";
+  console.log(`Cashew portable sync server listening on :${PORT} (data: ${DATA_DIR}, auth: ${mode})`);
 });

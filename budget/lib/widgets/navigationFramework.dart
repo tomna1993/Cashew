@@ -468,6 +468,8 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
 
       if (pendingRemoteSyncPairing != null && context.mounted) {
         await maybePromptPendingRemoteSyncPairing(context);
+      } else if (context.mounted) {
+        await maybePromptFirstRunSyncSetup(context);
       }
 
       database.watchAllForAutoSync().listen((event) {

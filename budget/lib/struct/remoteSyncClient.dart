@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
@@ -297,4 +298,60 @@ void captureRemoteSyncPairingFromBrowserUrl() {
   } catch (_) {
     // Ignore restricted browser history contexts.
   }
+}
+
+String generateSecureSyncToken({int byteLength = 24}) {
+  final Random rng = Random.secure();
+  final Uint8List bytes =
+      Uint8List.fromList(List<int>.generate(byteLength, (_) => rng.nextInt(256)));
+  return base64Url.encode(bytes).replaceAll('=', '');
+}
+
+String? getSameOriginSyncUrl() {
+  if (!kIsWeb) return null;
+  final Uri base = Uri.base;
+  if (!base.hasScheme ||
+      (base.scheme != 'http' && base.scheme != 'https') ||
+      base.host.isEmpty) {
+    return null;
+  }
+  return base.origin;
+}
+
+Future<bool> checkSameOriginSetupAvailable() async {
+  if (!kIsWeb) return false;
+  if (isCustomSyncConfigured()) return false;
+  if (pendingRemoteSyncPairing != null) return false;
+  final String? origin = getSameOriginSyncUrl();
+  if (origin == null) return false;
+
+  try {
+    final http.Response response = await http
+        .get(Uri.parse('$origin/sync/status'))
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) return false;
+    final String contentType =
+        (response.headers['content-type'] ?? '').toLowerCase();
+    if (!contentType.contains('application/json')) return false;
+    final dynamic decoded = jsonDecode(response.body);
+    if (decoded is! Map) return false;
+    return decoded['setupAvailable'] == true &&
+        decoded['dbConfigured'] == true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<void> initializeRemoteSyncServer({
+  required String baseUrl,
+  required String token,
+}) async {
+  final http.Response response = await http
+      .post(
+        _buildSyncUri('/sync/setup', overrideBaseUrl: baseUrl),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'token': token.trim()}),
+      )
+      .timeout(const Duration(seconds: 15));
+  _ensureOk(response, 'setup');
 }
