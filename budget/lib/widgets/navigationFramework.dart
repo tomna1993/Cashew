@@ -33,6 +33,7 @@ import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/navBarIconsData.dart';
 import 'package:budget/struct/quickActions.dart';
+import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/shareBudget.dart';
 import 'package:budget/struct/syncClient.dart';
@@ -53,6 +54,7 @@ import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/outlinedButtonStacked.dart';
 import 'package:budget/widgets/ratingPopup.dart';
+import 'package:budget/widgets/remoteSyncPairing.dart';
 import 'package:budget/widgets/selectAmount.dart';
 import 'package:budget/widgets/selectChips.dart';
 import 'package:budget/widgets/selectedTransactionsAppBar.dart';
@@ -309,19 +311,9 @@ Future<bool> runAllCloudFunctions(BuildContext context,
   errorSigningInDuringCloud = false;
   try {
     loadingIndeterminateKey.currentState?.setVisibility(true);
-    await runForceSignIn(context);
-    await syncData(context);
-    if (appStateSettings["emailScanningPullToRefresh"] ||
-        entireAppLoaded == false) {
-      loadingIndeterminateKey.currentState?.setVisibility(true);
-      await parseEmailsInBackground(context, forceParse: true);
+    if (isCustomSyncConfigured()) {
+      await syncData(context);
     }
-    loadingIndeterminateKey.currentState?.setVisibility(true);
-    await syncPendingQueueOnServer(); //sync before download
-    loadingIndeterminateKey.currentState?.setVisibility(true);
-    await getCloudBudgets();
-    loadingIndeterminateKey.currentState?.setVisibility(true);
-    await createBackupInBackground(context);
     loadingIndeterminateKey.currentState?.setVisibility(true);
     await getExchangeRates();
   } catch (e) {
@@ -329,19 +321,6 @@ Future<bool> runAllCloudFunctions(BuildContext context,
     loadingIndeterminateKey.currentState?.setVisibility(false);
     runningCloudFunctions = false;
     canSyncData = true;
-    if (e is DetailedApiRequestError &&
-            e.status == 401 &&
-            forceSignIn == true ||
-        e is PlatformException) {
-      // Request had invalid authentication credentials. Try logging out and back in.
-      // This stems from silent sign-in not providing the credentials for GDrive API for e.g.
-      await refreshGoogleSignIn();
-      runAllCloudFunctions(context);
-    } else {
-      if (kIsWeb && appStateSettings["webForceLoginPopupOnLaunch"] == true) {
-        signOutGoogle();
-      }
-    }
     return false;
   }
   loadingIndeterminateKey.currentState?.setVisibility(false);
@@ -437,7 +416,9 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
       }
 
       // Do this after cloud functions attempt (i.e. if user is not signed in we can show it)
-      if (isRatingPopupShown == false && isChangelogShown == false) {
+      if (isRatingPopupShown == false &&
+          isChangelogShown == false &&
+          pendingRemoteSyncPairing == null) {
         openBackupReminderPopupCheck(context);
       }
 
@@ -458,12 +439,18 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
 
       print("Entire app loaded");
 
+      if (pendingRemoteSyncPairing != null && context.mounted) {
+        await maybePromptPendingRemoteSyncPairing(context);
+      } else if (context.mounted) {
+        await maybePromptFirstRunSyncSetup(context);
+      }
+
       database.watchAllForAutoSync().listen((event) {
         // Must be logged in to perform an automatic sync - googleUser != null
         // If we remove this, it will ask the user to login though - but it can be annoying
         // Users can visually see the last time of sync, especially on web where sign-in is not automatic,
         // so it shouldn't be an issue
-        if (runningCloudFunctions == false && googleUser != null) {
+        if (runningCloudFunctions == false && isSyncLoggedIn()) {
           createSyncBackup(changeMadeSync: true);
         }
       });

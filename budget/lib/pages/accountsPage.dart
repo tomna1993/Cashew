@@ -2,8 +2,15 @@ import 'package:budget/colors.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/main.dart';
 import 'package:budget/pages/addTransactionPage.dart';
+import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/struct/syncClient.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
+import 'package:budget/widgets/exportDB.dart';
+import 'package:budget/widgets/globalSnackbar.dart';
+import 'package:budget/widgets/importDB.dart';
+import 'package:budget/widgets/openSnackbar.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
@@ -11,7 +18,9 @@ import 'package:budget/widgets/fadeIn.dart';
 import 'package:budget/widgets/iconButtonScaled.dart';
 import 'package:budget/widgets/moreIcons.dart';
 import 'package:budget/widgets/navigationFramework.dart';
+import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
+import 'package:budget/widgets/remoteSyncPairing.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/settingsContainers.dart';
@@ -33,39 +42,291 @@ class AccountsPage extends StatefulWidget {
 
 class AccountsPageState extends State<AccountsPage> {
   bool currentlyExporting = false;
+  bool currentlyCustomSyncing = false;
 
   void refreshState() {
     setState(() {});
   }
 
-  @override
-  Widget build(BuildContext context) {
-    Widget profileWidget = Container(
-      width: 100,
-      height: 100,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: dynamicPastel(context, Theme.of(context).colorScheme.primary,
-            amount: 0.2),
-      ),
-      child: Center(
-        child: TextFont(
-            text: googleUser?.displayName![0] ?? "",
-            fontSize: 60,
-            textAlign: TextAlign.center,
-            fontWeight: FontWeight.bold,
-            textColor: dynamicPastel(
-                context, Theme.of(context).colorScheme.primary,
-                amount: 0.85, inverse: false)),
+  Future<void> _openCustomSyncDialog() async {
+    final TextEditingController urlCtrl =
+        TextEditingController(text: getRemoteSyncUrl());
+    final TextEditingController tokenCtrl =
+        TextEditingController(text: getRemoteSyncToken());
+    bool testing = false;
+    String? errorMsg;
+
+    await showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          return AlertDialog(
+            title: Text("Custom Sync Server"),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Vendor-agnostic 3-endpoint SQLite sync (Cloudflare D1 or any portable server).",
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  SizedBox(height: 12),
+                  TextField(
+                    controller: urlCtrl,
+                    keyboardType: TextInputType.url,
+                    decoration: InputDecoration(
+                      labelText: "Server URL",
+                      hintText: "https://cashew-sync-api.example.workers.dev",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  TextField(
+                    controller: tokenCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: "Bearer Token",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (errorMsg != null) ...[
+                    SizedBox(height: 10),
+                    Text(
+                      errorMsg!,
+                      style: TextStyle(
+                        color: Theme.of(dialogCtx).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              if (isCustomSyncConfigured())
+                TextButton(
+                  onPressed: testing
+                      ? null
+                      : () async {
+                          await updateSettings("remoteSyncUrl", "",
+                              updateGlobalState: false);
+                          await updateSettings("remoteSyncToken", "",
+                              updateGlobalState: false);
+                          await updateSettings("hasSignedIn", false,
+                              updateGlobalState: false);
+                          refreshUIAfterLoginChange();
+                          if (mounted) setState(() {});
+                          Navigator.of(dialogCtx).pop();
+                        },
+                  child: Text("Disconnect"),
+                ),
+              TextButton(
+                onPressed:
+                    testing ? null : () => Navigator.of(dialogCtx).pop(),
+                child: Text("cancel".tr()),
+              ),
+              ElevatedButton(
+                onPressed: testing
+                    ? null
+                    : () async {
+                        final String cleanedUrl =
+                            normalizeRemoteSyncUrl(urlCtrl.text);
+                        final String cleanedToken = tokenCtrl.text.trim();
+                        if (!cleanedUrl.startsWith("https://") &&
+                            !cleanedUrl.startsWith("http://")) {
+                          setDialogState(() {
+                            errorMsg = "URL must start with https:// or http://";
+                          });
+                          return;
+                        }
+                        if (cleanedToken.isEmpty) {
+                          setDialogState(() {
+                            errorMsg = "Bearer token is required";
+                          });
+                          return;
+                        }
+                        setDialogState(() {
+                          testing = true;
+                          errorMsg = null;
+                        });
+                        try {
+                          await testRemoteSyncConnection(
+                            baseUrl: cleanedUrl,
+                            token: cleanedToken,
+                          );
+                          await updateSettings("remoteSyncUrl", cleanedUrl,
+                              updateGlobalState: false);
+                          await updateSettings("remoteSyncToken", cleanedToken,
+                              updateGlobalState: false);
+                          await updateSettings("backupSync", true,
+                              updateGlobalState: false);
+                          await updateSettings("hasSignedIn", true,
+                              updateGlobalState: false);
+                          refreshUIAfterLoginChange();
+                          Navigator.of(dialogCtx).pop();
+                          if (mounted) {
+                            setState(() {
+                              currentlyCustomSyncing = true;
+                            });
+                          }
+                          final bool ok = await syncData(context);
+                          if (mounted) {
+                            setState(() {
+                              currentlyCustomSyncing = false;
+                            });
+                          }
+                          openSnackbar(SnackbarMessage(
+                            title: ok
+                                ? "Custom Sync connected & synced"
+                                : "Connected, sync skipped",
+                            icon: Icons.cloud_done_rounded,
+                          ));
+                        } catch (e) {
+                          setDialogState(() {
+                            testing = false;
+                            errorMsg = e.toString();
+                          });
+                        }
+                      },
+                child: Text(testing ? "Testing..." : "Save & Sync"),
+              ),
+            ],
+          );
+        },
       ),
     );
+    urlCtrl.dispose();
+    tokenCtrl.dispose();
+  }
+
+  Widget _buildCustomSyncCard() {
+    final DateTime? lastSynced = getTimeLastSynced();
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SizedBox(height: 30),
+        Container(
+          padding: EdgeInsetsDirectional.all(20),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.cloud_sync_rounded,
+            size: 50,
+            color: Theme.of(context).colorScheme.onPrimary,
+          ),
+        ),
+        SizedBox(height: 12),
+        TextFont(
+          text: "Custom Sync Server",
+          fontSize: 22,
+          fontWeight: FontWeight.bold,
+          textAlign: TextAlign.center,
+        ),
+        SizedBox(height: 4),
+        TextFont(
+          text: getRemoteSyncUrl(),
+          fontSize: 13,
+          textAlign: TextAlign.center,
+          textColor: getColor(context, "textLight"),
+        ),
+        SizedBox(height: 4),
+        TextFont(
+          text: "synced".tr().capitalizeFirst +
+              " " +
+              (lastSynced == null ? "never".tr() : getTimeAgo(lastSynced)),
+          fontSize: 13,
+          textAlign: TextAlign.center,
+          textColor: getColor(context, "textLight"),
+        ),
+        SizedBox(height: 20),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          alignment: WrapAlignment.center,
+          children: [
+            Button(
+              label: currentlyCustomSyncing ? "Syncing..." : "Sync Now",
+              onTap: () async {
+                if (currentlyCustomSyncing) return;
+                setState(() {
+                  currentlyCustomSyncing = true;
+                });
+                try {
+                  final bool ok = await syncData(context);
+                  openSnackbar(SnackbarMessage(
+                    title: ok ? "Sync complete" : "Sync skipped",
+                    icon: Icons.cloud_done_rounded,
+                  ));
+                } catch (e) {
+                  openSnackbar(SnackbarMessage(
+                    title: "Sync error: " + e.toString(),
+                    icon: Icons.error_rounded,
+                  ));
+                }
+                if (mounted) {
+                  setState(() {
+                    currentlyCustomSyncing = false;
+                  });
+                }
+              },
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 17, vertical: 12),
+              fontSize: 15,
+            ),
+            Button(
+              label: "Server Settings",
+              onTap: _openCustomSyncDialog,
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 17, vertical: 12),
+              fontSize: 15,
+            ),
+            Button(
+              label: "Pair Device (QR)",
+              onTap: () => showRemoteSyncPairingQrDialog(context),
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: 17, vertical: 12),
+              fontSize: 15,
+            ),
+          ],
+        ),
+        SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 24),
+          child: TextButton(
+            onPressed: () async {
+              try {
+                final int count = await deleteAllRemoteSyncFiles();
+                await sharedPreferences.setString(
+                    "dateOfLastSyncedWithClient", "{}");
+                openSnackbar(SnackbarMessage(
+                  title: "Cleared $count remote sync file(s)",
+                  icon: Icons.delete_sweep_rounded,
+                ));
+              } catch (e) {
+                openSnackbar(SnackbarMessage(
+                  title: "Reset failed: " + e.toString(),
+                  icon: Icons.error_rounded,
+                ));
+              }
+            },
+            child: Text("Reset remote sync files"),
+          ),
+        ),
+        SizedBox(height: 40),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return PageFramework(
       horizontalPaddingConstrained: true,
       dragDownToDismiss: true,
       expandedHeight: 56,
-      title: getPlatform() == PlatformOS.isIOS
-          ? "backup".tr()
-          : "data-backup".tr(),
+      title: "Sync & Backup",
       appBarBackgroundColor: getPlatform() == PlatformOS.isIOS
           ? null
           : Theme.of(context).colorScheme.secondaryContainer,
@@ -73,303 +334,67 @@ class AccountsPageState extends State<AccountsPage> {
           ? null
           : Theme.of(context).colorScheme.secondaryContainer,
       bottomPadding: false,
-      actions: [
-        // Show the tip if it was dissmissed
-        if (kIsWeb && appStateSettings["autoLoginDisabledOnWebTip"] == false)
-          CustomPopupMenuButton(
-            showButtons: true,
-            keepOutFirst: true,
-            items: [
-              DropdownItemMenu(
-                id: "auto-login-disabled-info",
-                label: "info".tr(),
-                icon: appStateSettings["outlinedIcons"]
-                    ? Icons.info_outlined
-                    : Icons.info_outline_rounded,
-                action: () {
-                  openPopup(
-                    context,
-                    icon: appStateSettings["outlinedIcons"]
-                        ? Icons.lightbulb_outlined
-                        : Icons.lightbulb_outline_rounded,
-                    title: "auto-login-disabled-on-web".tr(),
-                    description: "why-is-auto-login-disabled-on-web".tr(),
-                    onExtraLabel2: "read-more-here".tr(),
-                    onExtra2: () {
-                      openUrl(
-                          "https://pub.dev/packages/google_sign_in_web#differences-between-google-identity-services-sdk-and-google-sign-in-for-web-sdk");
-                    },
-                    onSubmit: () {
-                      popRoute(context);
-                    },
-                    onSubmitLabel: "ok".tr(),
-                  );
-                },
-              ),
-            ],
-          ),
-      ],
       slivers: [
         SliverFillRemaining(
           hasScrollBody: false,
           child: Center(
-            child: googleUser == null
+            child: isCustomSyncConfigured()
                 ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      SettingsContainerOutlined(
-                        title: getPlatform() == PlatformOS.isIOS
-                            ? "google-drive-backup".tr()
-                            : "sign-in-with-google".tr(),
-                        icon: getPlatform() == PlatformOS.isIOS
-                            ? MoreIcons.google_drive
-                            : MoreIcons.google,
-                        isExpanded: false,
-                        onTap: () async {
-                          await signInAndSync(context, next: () {});
-                        },
-                      )
+                      _buildCustomSyncCard(),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: 18),
+                        child: Column(
+                          children: [
+                            ExportDB(),
+                            ImportDB(),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: 30),
                     ],
                   )
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SizedBox(height: 35),
-                      getPlatform() == PlatformOS.isIOS
-                          ? Container(
-                              padding: EdgeInsetsDirectional.all(20),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                MoreIcons.google_drive,
-                                size: 50,
-                                color: Theme.of(context).colorScheme.onPrimary,
-                              ),
-                            )
-                          : ClipOval(
-                              child: googleUser == null ||
-                                      googleUser!.photoUrl == null
-                                  ? profileWidget
-                                  : FadeInImage.memoryNetwork(
-                                      fadeInDuration:
-                                          Duration(milliseconds: 100),
-                                      fadeOutDuration:
-                                          Duration(milliseconds: 100),
-                                      placeholder: kTransparentImage,
-                                      image: googleUser!.photoUrl.toString(),
-                                      height: 95,
-                                      width: 95,
-                                      imageErrorBuilder: (BuildContext context,
-                                          Object exception,
-                                          StackTrace? stackTrace) {
-                                        return profileWidget;
-                                      },
-                                    ),
-                            ),
-                      SizedBox(height: 10),
-                      TextFont(
-                        text: getPlatform() == PlatformOS.isIOS
-                            ? "google-drive-backup".tr()
-                            : (googleUser?.displayName ?? "").toString(),
-                        textAlign: TextAlign.center,
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      SizedBox(height: 2),
-                      TextFont(
-                        text: (appStateSettings["currentUserEmail"] ?? "")
-                            .toString(),
-                        textAlign: TextAlign.center,
-                        fontSize: 15,
-                      ),
-                      SizedBox(height: 15),
-                      IntrinsicWidth(
-                        child: Button(
-                          label: "logout".tr(),
-                          onTap: () async {
-                            final result = await signOutGoogle();
-                            if (result == true) {
-                              if (getIsFullScreen(context) == false) {
-                                maybePopRoute(context);
-                                settingsPageStateKey.currentState
-                                    ?.refreshState();
-                              } else {
-                                pageNavigationFrameworkKey.currentState!
-                                    .changePage(0, switchNavbar: true);
-                              }
-                            }
-                          },
-                          padding: EdgeInsetsDirectional.symmetric(
-                              horizontal: 17, vertical: 12),
-                          fontSize: 15,
+                : Padding(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 24, vertical: 24),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.cloud_sync_rounded,
+                          size: 56,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
-                      ),
-                      SizedBox(height: 25),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 18.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: IgnorePointer(
-                                ignoring: currentlyExporting,
-                                child: AnimatedOpacity(
-                                  opacity: currentlyExporting ? 0.4 : 1,
-                                  duration: Duration(milliseconds: 200),
-                                  child: OutlinedButtonStacked(
-                                    text: "backup".tr(),
-                                    iconData: appStateSettings["outlinedIcons"]
-                                        ? Icons.cloud_upload_outlined
-                                        : Icons.cloud_upload_rounded,
-                                    customIconBuilder: (icon) => BouncingWidget(
-                                      animate: currentlyExporting,
-                                      child: icon,
-                                    ),
-                                    onTap: () async {
-                                      setState(() {
-                                        currentlyExporting = true;
-                                      });
-                                      await createBackup(context,
-                                          deleteOldBackups: true);
-                                      if (mounted)
-                                        setState(() {
-                                          currentlyExporting = false;
-                                        });
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 15),
-                            Expanded(
-                              child: OutlinedButtonStacked(
-                                text: "restore".tr(),
-                                iconData: appStateSettings["outlinedIcons"]
-                                    ? Icons.cloud_download_outlined
-                                    : Icons.cloud_download_rounded,
-                                onTap: () async {
-                                  await chooseBackup(context);
-                                },
-                              ),
-                            ),
-                          ],
+                        SizedBox(height: 14),
+                        TextFont(
+                          text: "Self-Hosted Sync & Manual Backups",
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                      SizedBox(height: 15),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 18.0),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: SyncCloudBackupButton(
-                                onTap: () async {
-                                  chooseBackup(context,
-                                      isManaging: true, isClientSync: true);
-                                },
-                              ),
-                            ),
-                            SizedBox(width: 18),
-                            Expanded(
-                              child: BackupsCloudBackupButton(
-                                onTap: () async {
-                                  await chooseBackup(context, isManaging: true);
-                                },
-                              ),
-                            ),
-                          ],
+                        SizedBox(height: 8),
+                        TextFont(
+                          text:
+                              "Your data stays locally on this device. Connect a self-hosted sync server (or export a backup file to save wherever you like).",
+                          fontSize: 13,
+                          textAlign: TextAlign.center,
+                          maxLines: 5,
+                          textColor: getColor(context, "textLight"),
                         ),
-                      ),
-                      if (kIsWeb)
-                        TipBox(
-                          padding: const EdgeInsetsDirectional.symmetric(
-                              vertical: 20, horizontal: 7),
-                          settingsString: "autoLoginDisabledOnWebTip",
-                          onTap: () {
-                            openUrl(
-                                "https://pub.dev/packages/google_sign_in_web#differences-between-google-identity-services-sdk-and-google-sign-in-for-web-sdk");
-                          },
-                          text: "",
-                          richTextSpan: [
-                            TextSpan(
-                              text: "why-is-auto-login-disabled-on-web".tr() +
-                                  " ",
-                              style: TextStyle(
-                                color: getColor(context, "black"),
-                                fontFamily: appStateSettings["font"],
-                                fontFamilyFallback: ['Inter'],
-                              ),
-                            ),
-                            TextSpan(
-                              text: "read-more-here".tr() + ".",
-                              style: TextStyle(
-                                decoration: TextDecoration.underline,
-                                decorationStyle: TextDecorationStyle.solid,
-                                decorationColor:
-                                    getColor(context, "unPaidOverdue")
-                                        .withOpacity(0.8),
-                                color: getColor(context, "unPaidOverdue")
-                                    .withOpacity(0.8),
-                                fontFamily: appStateSettings["font"],
-                                fontFamilyFallback: ['Inter'],
-                              ),
-                            ),
-                          ],
+                        SizedBox(height: 20),
+                        SettingsContainerOutlined(
+                          title: "Connect Sync Server",
+                          icon: Icons.cloud_sync_rounded,
+                          isExpanded: false,
+                          onTap: _openCustomSyncDialog,
                         ),
-                      // if (kIsWeb)
-                      //   Padding(
-                      //     padding: const EdgeInsetsDirectional.symmetric(
-                      //         horizontal: 18, vertical: 15),
-                      //     child: SettingsContainerSwitch(
-                      //       icon: appStateSettings["outlinedIcons"]
-                      //           ? Icons.key_outlined
-                      //           : Icons.key_rounded,
-                      //       isOutlined: true,
-                      //       horizontalPadding: 20,
-                      //       title: "automatic-google-login-popup-web".tr(),
-                      //       description:
-                      //           "automatic-google-login-popup-web-description"
-                      //               .tr(),
-                      //       initialValue: appStateSettings[
-                      //               "webForceLoginPopupOnLaunch"] ==
-                      //           true,
-                      //       onSwitched: (value) async {
-                      //         await updateSettings(
-                      //             "webForceLoginPopupOnLaunch", value,
-                      //             updateGlobalState: false);
-                      //       },
-                      //     ),
-                      //   ),
-                      getPlatform() == PlatformOS.isIOS &&
-                              appStateSettings["showExtraInfoText"] != false
-                          ? Padding(
-                              padding: const EdgeInsetsDirectional.symmetric(
-                                  vertical: 20, horizontal: 7),
-                              child: Tappable(
-                                borderRadius: 15,
-                                onTap: () {
-                                  openUrl(
-                                      "https://cashewapp.web.app/policy.html");
-                                },
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsetsDirectional.symmetric(
-                                          horizontal: 8, vertical: 10),
-                                  child: TextFont(
-                                    text:
-                                        "google-drive-backup-description".tr(),
-                                    textAlign: TextAlign.center,
-                                    fontSize: 14,
-                                    maxLines: 10,
-                                    textColor: getColor(context, "textLight"),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : SizedBox(height: 75),
-                    ],
+                        SizedBox(height: 24),
+                        ExportDB(),
+                        ImportDB(),
+                      ],
+                    ),
                   ),
           ),
         ),
@@ -422,9 +447,7 @@ class EnableSignInWithGoogleFlyIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (appStateSettings["enableGoogleLoginFlyIn"] != true ||
-        getIsFullScreen(context) == false) return SizedBox.shrink();
-    return const SignInWithGoogleFlyIn();
+    return const SizedBox.shrink();
   }
 }
 

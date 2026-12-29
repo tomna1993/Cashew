@@ -4,6 +4,7 @@ import 'package:budget/pages/editCategoriesPage.dart';
 import 'package:budget/pages/exchangeRatesPage.dart';
 import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/navBarIconsData.dart';
+import 'package:budget/struct/remoteSyncClient.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
@@ -471,7 +472,8 @@ class _SyncButtonState extends State<SyncButton> {
       ),
     );
     return AnimatedExpanded(
-      expand: !(appStateSettings["currentUserEmail"] == "" ||
+      expand: !((appStateSettings["currentUserEmail"] == "" &&
+              !isCustomSyncConfigured()) ||
           appStateSettings["backupSync"] == false),
       child: Padding(
         padding:

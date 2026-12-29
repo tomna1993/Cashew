@@ -19,6 +19,8 @@ Future<Map<String, dynamic>> getDefaultPreferences() async {
     "backupLimit": 20,
     "backupSync": true,
     "syncEveryChange": kIsWeb,
+    "remoteSyncUrl": "",
+    "remoteSyncToken": "",
     "devicesHaveBeenSynced": 1,
     "numBackups": 1,
     "theme": "system", //system, light, dark

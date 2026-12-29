@@ -620,7 +620,7 @@ class SettingsPageContent extends StatelessWidget {
 
         GoogleAccountLoginButton(
           isOutlinedButton: false,
-          forceButtonName: "google-drive".tr(),
+          forceButtonName: "Sync & Backup",
         ),
       ],
     );
