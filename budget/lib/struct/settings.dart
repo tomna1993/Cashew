@@ -88,6 +88,8 @@ Future<bool> initializeSettings() async {
   }
 
   appStateSettings = userSettings;
+  appStateSettings["materialYou"] = false;
+  appStateSettings["accentSystemColor"] = false;
   print(
       "App settings loaded: if logging is enabled, logs will now be captured");
 

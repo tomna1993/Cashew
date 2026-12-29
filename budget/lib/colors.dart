@@ -18,104 +18,51 @@ AppColors getAppColors(
     {required Brightness brightness,
     required ThemeData themeData,
     required Color accentColor}) {
-  Color lightDarkAccentHeavyLight = brightness == Brightness.light
-      ? appStateSettings["accentSystemColor"] == true &&
-              appStateSettings["materialYou"] &&
-              appStateSettings["batterySaver"] == false
-          ? lightenPastel(
-              themeData.colorScheme.primary,
-              amount: 0.96,
-            )
-          : appStateSettings["materialYou"]
-              ? (appStateSettings["batterySaver"]
-                  ? lightenPastel(accentColor, amount: 0.8)
-                  : lightenPastel(accentColor, amount: 0.92))
-              : (appStateSettings["batterySaver"]
-                  ? Color(0xFFF3F3F3)
-                  : Color(0xFFFFFFFF))
-      : appStateSettings["accentSystemColor"] == true &&
-              appStateSettings["materialYou"] &&
-              appStateSettings["batterySaver"] == false
-          ? darkenPastel(
-              themeData.colorScheme.primary,
-              amount: 0.85,
-            )
-          : appStateSettings["materialYou"]
-              ? darkenPastel(accentColor, amount: 0.8)
-              : Color(0xFF242424);
   return brightness == Brightness.light
       ? AppColors(
           colors: {
             "white": Colors.white,
-            "black": Colors.black,
+            "black": Color(0xFF0F172A),
             "textLight": appStateSettings["increaseTextContrast"]
-                ? Colors.black.withOpacity(0.7)
-                : appStateSettings["materialYou"]
-                    ? Colors.black.withOpacity(0.4)
-                    : Color(0xFF888888),
-            "lightDarkAccent": appStateSettings["materialYou"]
-                ? lightenPastel(accentColor, amount: 0.6)
-                : Color(0xFFF7F7F7),
-            "lightDarkAccentHeavyLight": lightDarkAccentHeavyLight,
-            "canvasContainer": const Color(0xFFEBEBEB),
-            "lightDarkAccentHeavy": Color(0xFFEBEBEB),
-            "shadowColor": const Color(0x655A5A5A),
-            "shadowColorLight": const Color(0x2D5A5A5A),
-            "unPaidUpcoming": Color(0xFF58A4C2),
-            "unPaidOverdue": Color(0xFF6577E0),
-            "incomeAmount": Color(0xFF59A849),
-            "expenseAmount": Color(0xFFCA5A5A),
-            "warningOrange": Color(0xFFCA995A),
-            "starYellow": Color(0xFFFFD723),
-            "dividerColor": appStateSettings["materialYou"]
-                ? Color(0x0F000000)
-                : Color(0xFFF0F0F0),
-            "standardContainerColor": getPlatform() == PlatformOS.isIOS
-                ? themeData.colorScheme.background
-                : appStateSettings["materialYou"]
-                    ? lightenPastel(
-                        themeData.colorScheme.secondaryContainer,
-                        amount: 0.3,
-                      )
-                    : lightDarkAccentHeavyLight,
+                ? Color(0xFF334155)
+                : Color(0xFF64748B),
+            "lightDarkAccent": Color(0xFFF8FAFC),
+            "lightDarkAccentHeavyLight": Color(0xFFFFFFFF),
+            "canvasContainer": Color(0xFFF1F5F9),
+            "lightDarkAccentHeavy": Color(0xFFE2E8F0),
+            "shadowColor": const Color(0x280F172A),
+            "shadowColorLight": const Color(0x140F172A),
+            "unPaidUpcoming": Color(0xFF0284C7),
+            "unPaidOverdue": Color(0xFF4F46E5),
+            "incomeAmount": Color(0xFF16A34A),
+            "expenseAmount": Color(0xFFDC2626),
+            "warningOrange": Color(0xFFD97706),
+            "starYellow": Color(0xFFEAB308),
+            "dividerColor": Color(0xFFE2E8F0),
+            "standardContainerColor": Color(0xFFFFFFFF),
           },
         )
       : AppColors(
           colors: {
-            "white": Colors.black,
-            "black": Colors.white,
+            "white": Color(0xFF0B0F17),
+            "black": Color(0xFFF8FAFC),
             "textLight": appStateSettings["increaseTextContrast"]
-                ? Colors.white.withOpacity(0.65)
-                : appStateSettings["materialYou"]
-                    ? Colors.white.withOpacity(0.25)
-                    : Color(0xFF494949),
-            "lightDarkAccent": appStateSettings["materialYou"]
-                ? darkenPastel(accentColor, amount: 0.83)
-                : Color(0xFF161616),
-            "lightDarkAccentHeavyLight": lightDarkAccentHeavyLight,
-            "canvasContainer": const Color(0xFF242424),
-            "lightDarkAccentHeavy": const Color(0xFF444444),
-            "shadowColor": const Color(0x69BDBDBD),
-            "shadowColorLight": appStateSettings["materialYou"]
-                ? Colors.transparent
-                : Color(0x28747474),
-            "unPaidUpcoming": Color(0xFF7DB6CC),
-            "unPaidOverdue": Color(0xFF8395FF),
-            "incomeAmount": Color(0xFF62CA77),
-            "expenseAmount": Color(0xFFDA7272),
-            "warningOrange": Color(0xFFDA9C72),
-            "starYellow": Colors.yellow,
-            "dividerColor": appStateSettings["materialYou"]
-                ? Color(0x13FFFFFF)
-                : Color(0x6F363636),
-            "standardContainerColor": getPlatform() == PlatformOS.isIOS
-                ? themeData.colorScheme.background
-                : appStateSettings["materialYou"]
-                    ? darkenPastel(
-                        themeData.colorScheme.secondaryContainer,
-                        amount: 0.6,
-                      )
-                    : lightDarkAccentHeavyLight,
+                ? Color(0xFFCBD5E1)
+                : Color(0xFF94A3B8),
+            "lightDarkAccent": Color(0xFF111827),
+            "lightDarkAccentHeavyLight": Color(0xFF1E293B),
+            "canvasContainer": Color(0xFF1E293B),
+            "lightDarkAccentHeavy": Color(0xFF334155),
+            "shadowColor": const Color(0x45000000),
+            "shadowColorLight": const Color(0x26000000),
+            "unPaidUpcoming": Color(0xFF38BDF8),
+            "unPaidOverdue": Color(0xFF818CF8),
+            "incomeAmount": Color(0xFF4ADE80),
+            "expenseAmount": Color(0xFFF87171),
+            "warningOrange": Color(0xFFFBBF24),
+            "starYellow": Color(0xFFFACC15),
+            "dividerColor": Color(0xFF334155),
+            "standardContainerColor": Color(0xFF111827),
           },
         );
 }
@@ -383,109 +330,77 @@ bool isGrayScale(Color color, {int threshold = 10}) {
 }
 
 ColorScheme getColorScheme(Brightness brightness) {
-  if (isGrayScale(
-    getSettingConstants(appStateSettings)["accentColor"],
-    threshold: 15,
-  )) {
-    return getGrayScaleColorScheme(brightness);
-  }
-  if (brightness == Brightness.light) {
-    return ColorScheme.fromSeed(
-      seedColor: getSettingConstants(appStateSettings)["accentColor"],
-      brightness: Brightness.light,
-      background: appStateSettings["materialYou"]
-          ? lightenPastel(getSettingConstants(appStateSettings)["accentColor"],
-              amount: 0.91)
-          : Colors.white,
-    );
-  } else {
-    return ColorScheme.fromSeed(
-      seedColor: getSettingConstants(appStateSettings)["accentColor"],
-      brightness: Brightness.dark,
-      background: appStateSettings["forceFullDarkBackground"] == true
-          ? Colors.black
-          : appStateSettings["materialYou"]
-              ? darkenPastel(
-                  getSettingConstants(appStateSettings)["accentColor"],
-                  amount: 0.92)
-              : Colors.black,
-    );
-  }
+  return getGrayScaleColorScheme(brightness);
 }
 
 ColorScheme getGrayScaleColorScheme(Brightness brightness) {
   if (brightness == Brightness.light) {
     return ColorScheme(
       brightness: Brightness.light,
-      primary: Colors.blueGrey[700]!,
-      onPrimary: Colors.white,
-      primaryContainer: Colors.blueGrey[300]!,
-      onPrimaryContainer: Colors.black,
-      secondary: Colors.blueGrey[800]!,
-      onSecondary: Colors.white,
-      secondaryContainer: Colors.blueGrey[100]!,
-      onSecondaryContainer: Colors.black,
-      tertiary: Colors.blueGrey[500]!,
-      onTertiary: Colors.white,
-      tertiaryContainer: Colors.teal[100],
-      onTertiaryContainer: Colors.blueGrey[900]!,
-      error: Colors.red[700]!,
-      onError: Colors.white,
-      errorContainer: Colors.red[100],
-      onErrorContainer: Colors.black,
-      surface: Colors.grey[200]!,
-      onSurface: Colors.black,
-      background:
-          appStateSettings["materialYou"] ? Colors.blueGrey[50]! : Colors.white,
-      onBackground: Colors.black,
-      surfaceVariant: Colors.grey[100]!,
-      onSurfaceVariant: Colors.black,
-      outline: Colors.grey[500]!,
-      outlineVariant: Colors.grey[400],
-      shadow: Colors.black,
-      scrim: Colors.black.withOpacity(0.5),
-      inverseSurface: Colors.grey[800],
-      onInverseSurface: Colors.white,
-      inversePrimary: Colors.blueGrey[300],
-      surfaceTint: Colors.blueGrey[700],
+      primary: Color(0xFF0F172A),
+      onPrimary: Color(0xFFFFFFFF),
+      primaryContainer: Color(0xFFE2E8F0),
+      onPrimaryContainer: Color(0xFF0F172A),
+      secondary: Color(0xFF334155),
+      onSecondary: Color(0xFFFFFFFF),
+      secondaryContainer: Color(0xFFE2E8F0),
+      onSecondaryContainer: Color(0xFF0F172A),
+      tertiary: Color(0xFF475569),
+      onTertiary: Color(0xFFFFFFFF),
+      tertiaryContainer: Color(0xFFF1F5F9),
+      onTertiaryContainer: Color(0xFF0F172A),
+      error: Color(0xFFDC2626),
+      onError: Color(0xFFFFFFFF),
+      errorContainer: Color(0xFFFEE2E2),
+      onErrorContainer: Color(0xFF7F1D1D),
+      surface: Color(0xFFFFFFFF),
+      onSurface: Color(0xFF0F172A),
+      background: Color(0xFFFFFFFF),
+      onBackground: Color(0xFF0F172A),
+      surfaceVariant: Color(0xFFF1F5F9),
+      onSurfaceVariant: Color(0xFF334155),
+      outline: Color(0xFFCBD5E1),
+      outlineVariant: Color(0xFFE2E8F0),
+      shadow: Color(0xFF0F172A),
+      scrim: Color(0xFF0F172A).withOpacity(0.45),
+      inverseSurface: Color(0xFF1E293B),
+      onInverseSurface: Color(0xFFF8FAFC),
+      inversePrimary: Color(0xFFCBD5E1),
+      surfaceTint: Colors.transparent,
     );
   } else {
     return ColorScheme(
       brightness: Brightness.dark,
-      primary: Colors.blueGrey[200]!,
-      onPrimary: Colors.black,
-      primaryContainer: Colors.grey[700]!,
-      onPrimaryContainer: Colors.white,
-      secondary: Colors.grey[500]!,
-      onSecondary: Colors.black,
-      secondaryContainer: Colors.grey[800]!,
-      onSecondaryContainer: Colors.white,
-      tertiary: Colors.blueGrey[300],
-      onTertiary: Colors.black,
-      tertiaryContainer: Colors.blueGrey[700],
-      onTertiaryContainer: Colors.blueGrey[200]!,
-      error: Colors.red[300]!,
-      onError: Colors.black,
-      errorContainer: Colors.red[900],
-      onErrorContainer: Colors.white,
-      surface: Colors.grey[900]!,
-      onSurface: Colors.white,
-      background: appStateSettings["forceFullDarkBackground"] == true
-          ? Colors.black
-          : appStateSettings["materialYou"]
-              ? Color(0xFF0F0F0F)
-              : Colors.black,
-      onBackground: Colors.white,
-      surfaceVariant: Colors.grey[800]!,
-      onSurfaceVariant: Colors.white,
-      outline: Colors.grey[600]!,
-      outlineVariant: Colors.grey[500],
+      primary: Color(0xFFF1F5F9),
+      onPrimary: Color(0xFF0F172A),
+      primaryContainer: Color(0xFF334155),
+      onPrimaryContainer: Color(0xFFF8FAFC),
+      secondary: Color(0xFFCBD5E1),
+      onSecondary: Color(0xFF0F172A),
+      secondaryContainer: Color(0xFF334155),
+      onSecondaryContainer: Color(0xFFF8FAFC),
+      tertiary: Color(0xFF94A3B8),
+      onTertiary: Color(0xFF0F172A),
+      tertiaryContainer: Color(0xFF1E293B),
+      onTertiaryContainer: Color(0xFFF8FAFC),
+      error: Color(0xFFF87171),
+      onError: Color(0xFF0F172A),
+      errorContainer: Color(0xFF7F1D1D),
+      onErrorContainer: Color(0xFFFEE2E2),
+      surface: Color(0xFF111827),
+      onSurface: Color(0xFFF8FAFC),
+      background: Color(0xFF0B0F17),
+      onBackground: Color(0xFFF8FAFC),
+      surfaceVariant: Color(0xFF1E293B),
+      onSurfaceVariant: Color(0xFFCBD5E1),
+      outline: Color(0xFF475569),
+      outlineVariant: Color(0xFF334155),
       shadow: Colors.black,
-      scrim: Colors.black.withOpacity(0.7),
-      inverseSurface: Colors.grey[100],
-      onInverseSurface: Colors.black,
-      inversePrimary: Colors.blueGrey[800],
-      surfaceTint: Colors.blueGrey[200],
+      scrim: Colors.black.withOpacity(0.65),
+      inverseSurface: Color(0xFFF1F5F9),
+      onInverseSurface: Color(0xFF0F172A),
+      inversePrimary: Color(0xFF334155),
+      surfaceTint: Colors.transparent,
     );
   }
 }
@@ -612,66 +527,44 @@ ThemeData generateThemeDataWithExtension(
 ThemeData getLightTheme() {
   Brightness brightness = Brightness.light;
   ThemeData themeData = ThemeData(
-    // pageTransitionsTheme: PageTransitionsTheme(builders: {
-    //   // the page route animation is set in pushRoute() - functions.dart
-    //   TargetPlatform.android: appStateSettings["iOSNavigation"]
-    //       ? CupertinoPageTransitionsBuilder()
-    //       : ZoomPageTransitionsBuilder(),
-    //   TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-    // }),
     fontFamily: appStateSettings["font"],
     fontFamilyFallback: ['Inter'],
     colorScheme: getColorScheme(brightness),
     useMaterial3: true,
     applyElevationOverlayColor: false,
     typography: Typography.material2014(),
+    hoverColor: const Color(0x0F0F172A),
+    highlightColor: const Color(0x120F172A),
+    focusColor: const Color(0x140F172A),
     splashColor: getPlatform() == PlatformOS.isIOS
         ? Colors.transparent
-        : appStateSettings["materialYou"]
-            ? darkenPastel(
-                    lightenPastel(
-                        getSettingConstants(appStateSettings)["accentColor"],
-                        amount: 0.8),
-                    amount: 0.2)
-                .withOpacity(0.5)
-            : null,
+        : const Color(0x170F172A),
   );
   return generateThemeDataWithExtension(
     themeData: themeData,
     brightness: brightness,
-    accentColor: getSettingConstants(appStateSettings)["accentColor"],
+    accentColor: const Color(0xFF0F172A),
   );
 }
 
 ThemeData getDarkTheme() {
   Brightness brightness = Brightness.dark;
   ThemeData themeData = ThemeData(
-    // pageTransitionsTheme: PageTransitionsTheme(builders: {
-    //   // the page route animation is set in pushRoute() - functions.dart
-    //   TargetPlatform.android: appStateSettings["iOSNavigation"]
-    //       ? CupertinoPageTransitionsBuilder()
-    //       : ZoomPageTransitionsBuilder(),
-    //   TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-    // }),
     fontFamily: appStateSettings["font"],
     fontFamilyFallback: ['Inter'],
     colorScheme: getColorScheme(brightness),
     useMaterial3: true,
     typography: Typography.material2014(),
+    hoverColor: const Color(0x16F8FAFC),
+    highlightColor: const Color(0x14F8FAFC),
+    focusColor: const Color(0x18F8FAFC),
     splashColor: getPlatform() == PlatformOS.isIOS
         ? Colors.transparent
-        : appStateSettings["materialYou"]
-            ? darkenPastel(
-                    lightenPastel(
-                        getSettingConstants(appStateSettings)["accentColor"],
-                        amount: 0.86),
-                    amount: 0.1)
-                .withOpacity(0.2)
-            : null,
+        : const Color(0x1CF8FAFC),
   );
   return generateThemeDataWithExtension(
     themeData: themeData,
     brightness: brightness,
-    accentColor: getSettingConstants(appStateSettings)["accentColor"],
+    accentColor: const Color(0xFFF1F5F9),
   );
 }

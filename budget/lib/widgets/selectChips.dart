@@ -169,25 +169,29 @@ class _SelectChipsState<T> extends State<SelectChips<T>> {
                               widget.getCustomSelectedColor!(item) != null
                           ? widget.getCustomSelectedColor!(item)
                           : widget.selectedColor ??
-                              (appStateSettings["materialYou"]
-                                  ? null
-                                  : (Theme.of(context).brightness ==
-                                          Brightness.light
-                                      ? dynamicPastel(
-                                          context,
-                                          getColor(
-                                              context, "lightDarkAccentHeavy"),
-                                          inverse: true,
-                                          amount: 0.05)
-                                      : getColor(
-                                          context, "lightDarkAccentHeavy"))),
-                      side: widget.getCustomBorderColor == null ||
-                              widget.getCustomBorderColor!(item) == null ||
-                              widget.getCustomBorderColor!(item) == null
-                          ? null
-                          : BorderSide(
+                              (Theme.of(context).brightness == Brightness.light
+                                  ? const Color(0xFFE2E8F0)
+                                  : const Color(0xFF334155)),
+                      side: widget.getCustomBorderColor != null &&
+                              widget.getCustomBorderColor!(item) != null
+                          ? BorderSide(
                               color: widget.getCustomBorderColor!(item)!,
-                            ),
+                            )
+                          : selected
+                              ? BorderSide(
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.light
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFFF8FAFC),
+                                  width: 1.4,
+                                )
+                              : BorderSide(
+                                  color: Theme.of(context).brightness ==
+                                          Brightness.light
+                                      ? const Color(0xFFE2E8F0)
+                                      : const Color(0xFF334155),
+                                  width: 1.0,
+                                ),
                       label: TextFont(
                         text: label,
                         fontSize: 15,
