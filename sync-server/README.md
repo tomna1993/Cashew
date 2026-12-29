@@ -25,6 +25,11 @@ Full technical documentation: [`../docs/DOCUMENTATION.md`](../docs/DOCUMENTATION
 ## 1. Zero-CLI Unified Cloudflare Deployment (Web App + Sync API + D1)
 The root `wrangler.jsonc` binds the Flutter web assets (`ASSETS`), the sync Worker (`main`), and a D1 database (`DB`, `database_name: "cashew-sync-db"` without a hardcoded `database_id`).
 - When deploying a fresh instance (e.g. via the **Deploy to Cloudflare** button or `npx wrangler deploy` with D1 permissions), Cloudflare automatically provisions `cashew-sync-db`.
+- For **Cloudflare Workers Preview builds** (`npx wrangler preview` beta requires an explicit `database_id` inside `previews.d1_databases` and does not inherit top-level bindings), set the Preview command to:
+  ```bash
+  node scripts/wrangler-with-d1.mjs preview
+  ```
+  It automatically looks up or creates `cashew-sync-db-dev` (or reads `D1_PREVIEW_DATABASE_ID` from Build Variables) and injects it into a temporary config file without committing any personal `database_id` to Git. You can optionally use `node scripts/wrangler-with-d1.mjs deploy` (or `D1_DATABASE_ID`) for production deploys too.
 - On the first visit to the deployed app, Cashew detects `GET /sync/status` returning `setupAvailable: true`, generates a strong random token in the browser, prompts you to save **Server URL + Sync Token** in your password manager, locks the server via `POST /sync/setup`, and immediately shows the **QR code + `#sync=...` pairing link** for additional devices.
 - If a `SYNC_TOKEN` secret is already set on the Worker, first-run setup is skipped and locked permanently.
 

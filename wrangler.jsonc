@@ -14,14 +14,7 @@
       "database_name": "cashew-sync-db"
     }
   ],
-  "previews": {
-    "d1_databases": [
-      {
-        "binding": "DB",
-        "database_name": "cashew-sync-db-dev"
-      }
-    ]
-  },
+  "previews": {},
   "workers_dev": true,
   "preview_urls": true
 }
